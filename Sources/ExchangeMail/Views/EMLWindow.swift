@@ -8,6 +8,10 @@ import SwiftUI
 @Observable
 final class EMLDocument {
     let url: URL
+    let pageID = UUID().uuidString
+    private(set) var body: MailMessage.Body?
+    var allowRemote = false
+    var hasRemoteContent: Bool { body?.isHTML == true && MailContent.hasRemoteContent(body?.content ?? "") }
     private(set) var mail: ArchivedMail?
     /// 열지 못했을 때 창에 보일 이유
     private(set) var failure: String?
@@ -22,8 +26,14 @@ final class EMLDocument {
         guard mail == nil else { return }
         let url = self.url
         do {
-            let mails = try await Task.detached { try ArchiveFile.load(url) }.value
-            if let first = mails.first {
+            let result = try await Task.detached { () -> (ArchivedMail, MailMessage.Body)? in
+                guard let mail = try ArchiveFile.load(url).first else { return nil }
+                let body = MailArchive.inlineImages(mail).map { MailMessage.Body(contentType: "html", content: $0) }
+                    ?? MailMessage.Body(contentType: "text", content: mail.text ?? "")
+                return (mail, body)
+            }.value
+            if let (first, content) = result {
+                body = content
                 mail = first
                 failure = nil
             } else {
@@ -32,6 +42,11 @@ final class EMLDocument {
         } catch {
             failure = L("파일을 읽지 못했습니다: \(error.localizedDescription)")
         }
+    }
+
+    func print(model: AppModel) {
+        guard let mail else { return }
+        model.printMessage(EMLMessage.message(mail), body: body, remote: model.remoteMode(for: nil, allowed: allowRemote))
     }
 
     /// 답장·전체 답장·전달·새 메시지로 편집(.new)의 시작 값. 보낼 계정은 지금 계정.
@@ -74,7 +89,14 @@ struct EMLWindow: View {
     var body: some View {
         Group {
             if let mail = document.mail {
-                ArchivedMailView(mail: mail, css: readingStyle.css)
+                let remote = model.remoteMode(for: nil, allowed: document.allowRemote)
+                let page = model.protectedPage(id: document.pageID, body: document.body, remote: remote, css: readingStyle.css)
+                ArchivedMailView(mail: mail, css: readingStyle.css, pageOverride: page.html,
+                                 onPrint: { document.print(model: model) }) {
+                    if document.hasRemoteContent {
+                        RemoteContentBar(remote: remote, blockedTrackers: page.blockedTrackers) { document.allowRemote = true }
+                    }
+                }
             } else if let failure = document.failure {
                 ContentUnavailableView(L("메일을 열 수 없습니다"), systemImage: "envelope.badge.shield.half.filled",
                                        description: Text(failure))
@@ -87,25 +109,17 @@ struct EMLWindow: View {
         .navigationTitle(document.title)
         .navigationSubtitle(document.mail.map { MailArchive.displayName($0.from) } ?? "")
         .toolbar(id: "eml") {
-            ToolbarItem(id: "reply") {
-                Button(L("답장"), systemImage: "arrowshape.turn.up.left") { compose(.reply) }
-                    .help(L("답장 (⌘R)"))
-                    .disabled(!canCompose)
-            }
-            ToolbarItem(id: "replyAll") {
-                Button(L("전체 답장"), systemImage: "arrowshape.turn.up.left.2") { compose(.replyAll) }
-                    .help(L("전체 답장 (⇧⌘R)"))
-                    .disabled(!canCompose)
-            }
-            ToolbarItem(id: "forward") {
-                Button(L("전달"), systemImage: "arrowshape.turn.up.right") { compose(.forward) }
-                    .help(L("전달 (⇧⌘F)"))
-                    .disabled(!canCompose)
-            }
+            MessageReplyToolbar(enabled: canCompose, compose: compose)
+            ToolbarSpacer(.flexible)
             ToolbarItem(id: "editAsNew") {
                 Button(L("새 메시지로 편집"), systemImage: "square.and.pencil") { compose(.new) }
                     .help(L("받는 사람·제목·본문·첨부를 옮긴 새 메시지 (⌥⌘D)"))
                     .disabled(!canCompose)
+            }
+            ToolbarItem(id: "print") {
+                Button(L("인쇄"), systemImage: "printer") { document.print(model: model) }
+                    .help(L("인쇄 (⌘P)"))
+                    .disabled(document.mail == nil)
             }
         }
         // 메시지 메뉴(답장, 전달…)가 이 창이 앞에 있을 때 이 메일에 동작한다.

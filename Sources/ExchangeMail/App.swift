@@ -209,10 +209,12 @@ struct MailCommands: Commands {
         CommandGroup(after: .sidebar) { viewMenu }
         CommandGroup(replacing: .printItem) {
             Button(L("인쇄…")) {
-                if let reader { reader.print(model: model) } else { model.printDisplayed() }
+                if let eml { eml.print(model: model) }
+                else if let reader { reader.print(model: model) }
+                else { model.printDisplayed() }
             }
             .keyboardShortcut("p")
-            .disabled(eml != nil || reader == nil && !menu.canPrint)
+            .disabled(eml != nil ? eml?.mail == nil : reader == nil && !menu.canPrint)
         }
         // 편집 메뉴 (맥 Mail): 붙여넣기 다음에 작성 창용 항목
         CommandGroup(after: .pasteboard) { editMenu }
@@ -561,10 +563,12 @@ struct MailCommands: Commands {
         .disabled(!hasMessage || blockTargetOnlyApple)
         Divider()
         Button(L("원격 이미지 불러오기")) {
-            if let reader { reader.allowRemoteContent() } else { model.allowRemoteContentForSelection() }
+            if let eml { eml.allowRemote = true }
+            else if let reader { reader.allowRemoteContent() }
+            else { model.allowRemoteContentForSelection() }
         }
         .keyboardShortcut("i", modifiers: [.command, .shift])
-        .disabled(eml != nil || reader == nil && !menu.hasRemoteContent)
+        .disabled(eml != nil ? eml?.hasRemoteContent != true : reader == nil && !menu.hasRemoteContent)
     }
 
     // MARK: 포맷 (작성 창)

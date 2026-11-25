@@ -91,7 +91,7 @@ struct LocalMailDetail: View {
 
     var body: some View {
         if let mail = model.localBoxes.selectedMail {
-            ArchivedMailView(mail: mail, css: readingStyle.css)
+            ArchivedMailView(mail: mail, css: readingStyle.css) { EmptyView() }
         } else if model.localBoxes.selection != nil {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -102,14 +102,18 @@ struct LocalMailDetail: View {
 }
 
 /// 보관한 메일 한 통: 머리글, 첨부, 본문
-struct ArchivedMailView: View {
+struct ArchivedMailView<ContentBar: View>: View {
     let mail: ArchivedMail
     let css: String
     @Environment(\.openWindow) private var openWindow
 
     private var files: [ArchivedAttachment] { mail.attachments.filter { !$0.isInline } }
 
-    private var page: String { ArchivedPageCache.page(for: mail, css: css) }
+    var pageOverride: String? = nil
+    var onPrint: (() -> Void)? = nil
+    @ViewBuilder let contentBar: () -> ContentBar
+
+    private var page: String { pageOverride ?? ArchivedPageCache.page(for: mail, css: css) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -139,9 +143,9 @@ struct ArchivedMailView: View {
             }
             .gridProbe("archive-header", area: "archive-message")
             .padding(Space.margin)
+            contentBar()
             Divider()
-            // 끝 클로저는 onPrint(인자 없음)에 붙으므로 onMailto는 이름을 붙여 넘긴다.
-            HTMLView(html: page, onMailto: { url in
+            HTMLView(html: page, onPrint: onPrint, onMailto: { url in
                 openWindow(id: "compose", value: ComposeDraft.mailto(url))
             })
         }

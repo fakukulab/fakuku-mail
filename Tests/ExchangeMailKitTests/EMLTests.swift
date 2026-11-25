@@ -104,3 +104,36 @@ func mailtoFull() throws {
     #expect(ComposeDraft.mailto(try #require(URL(string: "mailto:?to=x@y.com"))).to == "x@y.com")
     #expect(ComposeDraft.mailto(try #require(URL(string: "mailto:a@b.com"))).bodyTextHTML == nil)
 }
+
+@Test("첨부 메일의 CID와 Content-Location 그림을 본문의 원래 위치에 표시한다")
+func emlEmbeddedImages() throws {
+    let mime = """
+    MIME-Version: 1.0
+    Content-Type: multipart/related; boundary=images
+
+    --images
+    Content-Type: text/html; charset=utf-8
+
+    <img src="CID:Logo%40example.com"><img src='images/banner.png'>
+    <img src="cid:logo@example.com.other"><img src="https://example.com/other.png">
+    --images
+    Content-Type: image/png
+    Content-ID: <logo@example.com>
+    Content-Disposition: inline; filename=logo.png
+    Content-Transfer-Encoding: base64
+
+    iVBORw0KGgo=
+    --images
+    Content-Type: image/gif
+    Content-Location: images/banner.png
+    Content-Transfer-Encoding: base64
+
+    R0lGODlh
+    --images--
+    """
+    let html = try #require(MailArchive.inlineImages(MailArchive.parse(Data(mime.utf8))))
+    #expect(html.contains(#"src="data:image/png;base64,iVBORw0KGgo=""#))
+    #expect(html.contains("src='data:image/gif;base64,R0lGODlh'"))
+    #expect(html.contains(#"src="cid:logo@example.com.other""#))
+    #expect(html.contains(#"src="https://example.com/other.png""#))
+}

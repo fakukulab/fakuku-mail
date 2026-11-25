@@ -8,7 +8,7 @@ import SwiftUI
 /// writes <page>-light.png and <page>-dark.png for:
 ///   every well-known folder (inbox with the first message open, sentitems, drafts, archive, deleteditems),
 ///   signin (the sign-in page), compose (a reply window with a signature and a quote),
-///   message (a message opened in its own window, S-043),
+///   message (a message opened in its own window, S-043), eml (a mail file with an embedded image),
 ///   mailboxes (the VIP and smart mailbox editor sheets: vip-editor, smart-editor),
 ///   and settings-<tab> for every Settings tab. Then quits.
 /// Each PNG gets a <page>-<mode>-layout.json with the grid probes (tools/check-layout.swift).
@@ -108,6 +108,48 @@ enum Snapshot {
                         capture(to: "\(dir)/message-\(mode).png", window: window)
                     }
                     window?.close()
+                }
+            }
+
+            if wanted("eml") {
+                let image = Data("""
+                <svg xmlns="http://www.w3.org/2000/svg" width="240" height="96">
+                  <rect width="240" height="96" rx="12" fill="#375cc4"/>
+                  <text x="120" y="56" text-anchor="middle" fill="white" font-size="24">Embedded image</text>
+                </svg>
+                """.utf8).base64EncodedString()
+                let mime = """
+                From: Alex <alex@example.com>
+                To: Morgan <morgan@example.com>
+                Subject: Attached message
+                MIME-Version: 1.0
+                Content-Type: multipart/related; boundary=example
+
+                --example
+                Content-Type: text/html; charset=utf-8
+
+                <p>Here is the original message.</p><img src="CID:banner%40example.com">
+                --example
+                Content-Type: image/svg+xml
+                Content-ID: <banner@example.com>
+                Content-Disposition: inline; filename=banner.svg
+                Content-Transfer-Encoding: base64
+
+                \(image)
+                --example--
+                """
+                let attachment = FileAttachment(id: "snapshot-eml", name: "Attached message.eml",
+                                                contentType: "message/rfc822", size: mime.utf8.count, isInline: false,
+                                                contentBytes: Data(mime.utf8).base64EncodedString())
+                await model.preview(attachment)
+                try? await Task.sleep(for: .seconds(2))
+                if let window = NSApp.windows.first(where: { $0.title == "Attached message" }) {
+                    for mode in ["light", "dark"] {
+                        NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
+                        try? await Task.sleep(for: .seconds(0.8))
+                        capture(to: "\(dir)/eml-\(mode).png", window: window)
+                    }
+                    window.close()
                 }
             }
 

@@ -34,6 +34,7 @@ public struct ArchivedAttachment: Identifiable, Sendable {
     public var name: String
     public var contentType: String
     public var contentID: String?
+    public var contentLocation: String? = nil
     public var isInline: Bool
     public var data: Data
 }
@@ -262,6 +263,7 @@ public enum MailArchive {
         } else if type != "text/plain" && type != "text/html" || isAttachment {
             counter += 1
             let cid = part.header("content-id")?.trimmingCharacters(in: CharacterSet(charactersIn: "<> "))
+            let location = part.header("content-location")
             // 이름 없는 일정 파일(회의 초대·응답)은 .ics로: 훑어보기·캘린더가 알아본다
             let isCalendar = type == "text/calendar" || type == "application/ics"
             let fallback = type == "message/rfc822" ? L("전달된 메일 \(counter).eml")
@@ -269,6 +271,7 @@ public enum MailArchive {
                 : (cid.map { L("그림 \($0)") } ?? L("첨부 \(counter)"))
             let name = filename.map(decodeWords) ?? fallback
             mail.attachments.append(ArchivedAttachment(id: counter, name: name, contentType: type, contentID: cid,
+                                                       contentLocation: location,
                                                        isInline: disposition.type == "inline" || (cid != nil && filename == nil),
                                                        data: part.decoded))
         }
@@ -409,12 +412,18 @@ public enum MailArchive {
 
     /// 본문 HTML의 cid: 그림을 data: 주소로 바꾼다 (보관 파일엔 서버가 없으므로)
     public static func inlineImages(_ mail: ArchivedMail) -> String? {
-        guard var html = mail.html else { return nil }
-        for a in mail.attachments {
-            guard let cid = a.contentID, !cid.isEmpty else { continue }
-            html = html.replacingOccurrences(of: "cid:\(cid)", with: "data:\(a.contentType);base64,\(a.data.base64EncodedString())")
+        guard let html = mail.html else { return nil }
+        var sources: [String: String] = [:]
+        for attachment in mail.attachments where !attachment.data.isEmpty {
+            guard attachment.contentType.hasPrefix("image/"),
+                  let mime = attachment.contentType.range(of: #"^image/[a-z0-9.+-]+$"#, options: .regularExpression),
+                  mime == attachment.contentType.startIndex..<attachment.contentType.endIndex
+            else { continue }
+            let uri = "data:\(attachment.contentType);base64,\(attachment.data.base64EncodedString())"
+            if let cid = attachment.contentID, !cid.isEmpty { sources["cid:" + cid.lowercased()] = uri }
+            if let location = attachment.contentLocation, !location.isEmpty { sources[location] = uri }
         }
-        return html
+        return MailContent.replacingImageSources(in: html, sources: sources)
     }
 
     /// 바이트를 글자로: 지정 charset, 안 되면 UTF-8, EUC-KR, ISO-8859-1 순으로

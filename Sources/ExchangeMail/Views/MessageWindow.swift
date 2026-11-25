@@ -55,7 +55,8 @@ struct MessageWindow: View {
         .navigationTitle(reader.message?.title ?? L("메시지"))
         .navigationSubtitle(reader.message?.from?.emailAddress.display ?? "")
         .toolbar(id: "message") {
-            replyItems
+            MessageReplyToolbar(enabled: reader.message != nil, compose: compose)
+            ToolbarSpacer(.flexible)
             organizeItems
         }
         .onDeleteCommand { Task { await reader.move(to: "deleteditems", undoName: L("지우기"), model: model) } }
@@ -70,26 +71,6 @@ struct MessageWindow: View {
             if closed { dismiss() }
         }
         .noInitialFocus()
-    }
-
-    @ToolbarContentBuilder
-    private var replyItems: some CustomizableToolbarContent {
-        ToolbarItem(id: "reply") {
-            Button(L("답장"), systemImage: "arrowshape.turn.up.left") { compose(.reply) }
-                .help(L("답장 (⌘R)"))
-                .disabled(reader.message == nil)
-        }
-        ToolbarItem(id: "replyAll") {
-            Button(L("전체 답장"), systemImage: "arrowshape.turn.up.left.2") { compose(.replyAll) }
-                .help(L("전체 답장 (⇧⌘R)"))
-                .disabled(reader.message == nil)
-        }
-        ToolbarItem(id: "forward") {
-            Button(L("전달"), systemImage: "arrowshape.turn.up.right") { compose(.forward) }
-                .help(L("전달 (⇧⌘F)"))
-                .disabled(reader.message == nil)
-        }
-        ToolbarSpacer(.flexible)
     }
 
     @ToolbarContentBuilder
@@ -129,5 +110,29 @@ struct MessageWindow: View {
 
     private func compose(_ kind: ComposeKind) {
         if let draft = reader.draft(kind, model: model) { openWindow(id: "compose", value: draft) }
+    }
+}
+
+struct MessageReplyToolbar: CustomizableToolbarContent {
+    let enabled: Bool
+    let compose: (ComposeKind) -> Void
+
+    @ToolbarContentBuilder
+    var body: some CustomizableToolbarContent {
+        ToolbarItem(id: "reply") {
+            Button(L("답장"), systemImage: "arrowshape.turn.up.left") { compose(.reply) }
+                .help(L("답장 (⌘R)"))
+                .disabled(!enabled)
+        }
+        ToolbarItem(id: "replyAll") {
+            Button(L("전체 답장"), systemImage: "arrowshape.turn.up.left.2") { compose(.replyAll) }
+                .help(L("전체 답장 (⇧⌘R)"))
+                .disabled(!enabled)
+        }
+        ToolbarItem(id: "forward") {
+            Button(L("전달"), systemImage: "arrowshape.turn.up.right") { compose(.forward) }
+                .help(L("전달 (⇧⌘F)"))
+                .disabled(!enabled)
+        }
     }
 }

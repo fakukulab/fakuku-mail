@@ -16,19 +16,30 @@ public enum MailContent {
         for a in attachments {
             guard let cid = a.contentId, let bytes = a.contentBytes else { continue }
             let key = cid.trimmingCharacters(in: CharacterSet(charactersIn: "<> ")).lowercased()
-            map[key] = "data:\(a.contentType ?? "application/octet-stream");base64,\(bytes)"
+            map["cid:" + key] = "data:\(a.contentType ?? "application/octet-stream");base64,\(bytes)"
         }
-        guard !map.isEmpty,
-              let re = try? NSRegularExpression(pattern: #"(src\s*=\s*)(["'])cid:([^"']+)\2"#, options: [.caseInsensitive])
-        else { return html }
+        return replacingImageSources(in: html, sources: map)
+    }
+
+    static func replacingImageSources(in html: String, sources: [String: String]) -> String {
+        guard !sources.isEmpty else { return html }
+        let pattern = #"(?ix)(?:\s(?:src|background|poster)\s*=\s*|url\(\s*)(?:"([^"]+)"|'([^']+)'|([^\s"'=<>`\x29]+))"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return html }
+        let original = html as NSString
         let result = NSMutableString(string: html)
-        let matches = re.matches(in: html, range: NSRange(location: 0, length: result.length))
-        for m in matches.reversed() {
-            let ns = html as NSString
-            let cid = ns.substring(with: m.range(at: 3)).removingPercentEncoding ?? ns.substring(with: m.range(at: 3))
-            guard let uri = map[cid.lowercased()] else { continue }
-            let quote = ns.substring(with: m.range(at: 2))
-            result.replaceCharacters(in: m.range, with: "\(ns.substring(with: m.range(at: 1)))\(quote)\(uri)\(quote)")
+        for match in regex.matches(in: html, range: NSRange(location: 0, length: original.length)).reversed() {
+            guard let range = (1...3).map({ match.range(at: $0) }).first(where: { $0.location != NSNotFound }) else { continue }
+            let source = original.substring(with: range)
+            let key: String
+            if source.lowercased().hasPrefix("cid:") {
+                let cid = String(source.dropFirst(4))
+                key = "cid:" + (cid.removingPercentEncoding ?? cid)
+                    .trimmingCharacters(in: CharacterSet(charactersIn: "<> ")).lowercased()
+            } else {
+                key = source.replacingOccurrences(of: "&amp;", with: "&")
+            }
+            guard let uri = sources[key] else { continue }
+            result.replaceCharacters(in: range, with: uri)
         }
         return result as String
     }
