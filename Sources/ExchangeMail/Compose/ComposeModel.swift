@@ -392,7 +392,7 @@ final class ComposeModel {
         let saved = PendingDrafts.save(PendingDraft(
             id: draft.id, accountID: account(app)?.id, replacing: savedDraftID, subject: p.subject, to: p.to, cc: p.cc,
             bodyHTML: p.bodyHTML, mime: plan.mime,
-            uploads: plan.uploads.map { .init(filename: $0.filename, mimeType: $0.mimeType, data: $0.data) },
+            uploads: plan.uploads.map { .init(filename: $0.filename, mimeType: $0.mimeType, data: $0.data, contentID: $0.contentID) },
             savedAt: Date(), toText: to, ccText: cc, bccText: bcc, replyTo: replyTo, importance: importance,
             inReplyTo: draft.inReplyTo, references: draft.references, files: files.map(\.path),
             forwarded: forwarded.compactMap { a in

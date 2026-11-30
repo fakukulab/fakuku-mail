@@ -4,11 +4,14 @@ public struct OutgoingAttachment: Equatable, Sendable {
     public var filename: String
     public var mimeType: String
     public var data: Data
+    /// 값이 있으면 본문 `cid:` 그림을 따로 올리는 것이다 (인라인 첨부). 업로드 때 isInline과 contentId로 보낸다.
+    public var contentID: String?
 
-    public init(filename: String, mimeType: String, data: Data) {
+    public init(filename: String, mimeType: String, data: Data, contentID: String? = nil) {
         self.filename = filename
         self.mimeType = mimeType
         self.data = data
+        self.contentID = contentID
     }
 }
 
@@ -159,11 +162,27 @@ public enum MIMEBuilder {
         let (processed, all) = prepare(msg, options: options)
         var kept = all
         var uploads: [OutgoingAttachment] = []
-        var mime = assemble(msg, processed: processed, attachments: kept, options: options, messageID: messageID, date: date)
-        while graphRequestSize(forMIMEBytes: mime.count) > requestLimit,
-              let largest = kept.indices.max(by: { kept[$0].data.count < kept[$1].data.count }) {
-            uploads.append(kept.remove(at: largest))
-            mime = assemble(msg, processed: processed, attachments: kept, options: options, messageID: messageID, date: date)
+        // 본문 안 그림(서명·인용문·보정을 끈 그림)은 MIME에서 빼 따로 올릴 수 있다. 본문의 cid: 참조는 그대로 둔다.
+        var movable = processed.images.filter { $0.contentID != nil }
+        var shown = processed
+        func build() -> Data {
+            assemble(msg, processed: shown, attachments: kept, options: options, messageID: messageID, date: date)
+        }
+        var mime = build()
+        while graphRequestSize(forMIMEBytes: mime.count) > requestLimit {
+            let bigAttachment = kept.indices.max(by: { kept[$0].data.count < kept[$1].data.count })
+            let bigImage = movable.indices.max(by: { movable[$0].data.count < movable[$1].data.count })
+            if let a = bigAttachment, bigImage == nil || kept[a].data.count >= movable[bigImage!].data.count {
+                uploads.append(kept.remove(at: a))
+            } else if let i = bigImage {
+                let img = movable.remove(at: i)
+                uploads.append(OutgoingAttachment(filename: img.filename, mimeType: img.mimeType, data: img.data,
+                                                  contentID: img.contentID))
+                shown.images.removeAll { $0.contentID == img.contentID && $0.contentID != nil }
+            } else {
+                break
+            }
+            mime = build()
         }
         return GraphMailPlan(mime: mime, uploads: uploads,
                              mimeTooLarge: graphRequestSize(forMIMEBytes: mime.count) > requestLimit)

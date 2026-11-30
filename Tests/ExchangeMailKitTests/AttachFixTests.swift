@@ -214,11 +214,10 @@ func graphPlanSmall() {
     #expect(!plan.mimeTooLarge)
 }
 
-@Test("본문 안 그림만으로 한도를 넘으면 알 수 있다")
+@Test("그림을 다 빼도 본문 글만으로 한도를 넘으면 알 수 있다")
 func graphPlanInlineTooLarge() {
-    let huge = Data(count: 3_500_000).base64EncodedString()
     let msg = OutgoingMessage(from: MailAddress(address: "a@b.com"), to: [MailAddress(address: "c@d.com")],
-                              subject: "x", html: "<div data-signature=\"s\"><img src=\"data:image/png;base64,\(huge)\"></div>")
+                              subject: "x", html: "<p>" + String(repeating: "가", count: 2_000_000) + "</p>")
     #expect(MIMEBuilder.buildForGraph(msg).mimeTooLarge)
 }
 
@@ -264,4 +263,19 @@ func listUnsubscribeHeader() {
                               subject: "s", html: "<p>x</p>")
     msg.listUnsubscribe = "mailto:a@b.com?subject=unsubscribe"
     #expect(mime(msg).contains("List-Unsubscribe: <mailto:a@b.com?subject=unsubscribe>\r\n"))
+}
+
+@Test("본문 안 그림이 4MB를 넘어도 인라인 첨부로 따로 올리고 본문은 cid를 유지한다")
+func graphPlanMovesInlineImages() {
+    let png = Data(count: 5_000_000).base64EncodedString()
+    let html = "<p>본문</p><div data-signature><img src=\"data:image/png;base64,\(png)\" name=\"서명.png\"></div>"
+    let msg = OutgoingMessage(from: MailAddress(address: "a@b.com"), to: [MailAddress(address: "c@d.com")],
+                              subject: "큰 서명", html: html)
+    let plan = MIMEBuilder.buildForGraph(msg, options: .off, messageID: "x@test")
+    #expect(!plan.mimeTooLarge)
+    #expect(plan.uploads.count == 1)
+    #expect(plan.uploads[0].contentID != nil)
+    let text = String(decoding: plan.mime, as: UTF8.self)
+    #expect(!text.contains("Content-ID:"))
+    #expect(MIMEBuilder.graphRequestSize(forMIMEBytes: plan.mime.count) <= MIMEBuilder.graphRequestLimit)
 }

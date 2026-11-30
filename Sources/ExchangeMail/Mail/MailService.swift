@@ -464,13 +464,14 @@ final class GraphMailService: MailService {
                           progress: @escaping (Double) -> Void) async throws {
         struct Session: Decodable { let uploadUrl: String }
         let total = attachment.data.count
-        let item: [String: Any] = [
+        var item: [String: Any] = [
             "attachmentType": "file",
             "name": FilenameEncoder.normalize(attachment.filename),
             "size": total,
             "contentType": attachment.mimeType,
-            "isInline": false,
+            "isInline": attachment.contentID != nil,
         ]
+        if let cid = attachment.contentID { item["contentId"] = cid }
         let data = try await request("POST", "/me/messages/\(GraphPath.segment(id))/attachments/createUploadSession",
                                      body: try json(["AttachmentItem": item]))
         let session = try decoder.decode(Session.self, from: data)

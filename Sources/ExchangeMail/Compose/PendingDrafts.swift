@@ -9,6 +9,8 @@ struct PendingDraft: Codable, Equatable {
         var filename: String
         var mimeType: String
         var data: Data
+        /// 본문 `cid:` 그림을 따로 올리는 것이면 그 id. 예전 파일에는 없다.
+        var contentID: String?
     }
 
     /// 작성 창(ComposeDraft)의 id
@@ -81,7 +83,7 @@ struct PendingDraft: Codable, Equatable {
         return d
     }
     var outgoingUploads: [OutgoingAttachment] {
-        uploads.map { OutgoingAttachment(filename: $0.filename, mimeType: $0.mimeType, data: $0.data) }
+        uploads.map { OutgoingAttachment(filename: $0.filename, mimeType: $0.mimeType, data: $0.data, contentID: $0.contentID) }
     }
 }
 
