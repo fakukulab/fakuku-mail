@@ -6,6 +6,22 @@
     <link>https://mail.fakukulab.com/appcast.xml</link>
     <language>ko</language>
     <item>
+      <title>FAKUKU Mail 1.0.11</title>
+      <pubDate>Mon, 30 Nov 2026 10:17:34 GMT</pubDate>
+      <sparkle:version>202611300516</sparkle:version>
+      <sparkle:shortVersionString>1.0.11</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <description xml:lang="ko"><![CDATA[
+<ul><li><b>큰 그림이 든 초안 저장</b> — 서명이나 인용문, 본문 안 그림이 합쳐 4MB를 넘어 &quot;메시지를 저장하지 못했습니다&quot;가 뜨던 문제를 고쳤습니다. 큰 그림은 따로 올리고 본문에는 그대로 보입니다.</li><li><b>첨부한 EML의 본문 그림</b> — 첨부한 EML 메일을 열 때 본문에 들어 있는 그림이 보입니다.</li></ul>
+<p>macOS 26 이상 · [사용법](<a href="https://mail.fakukulab.com/help.html)">https://mail.fakukulab.com/help.html)</a></p>
+      ]]></description>
+      <description xml:lang="en"><![CDATA[
+<ul><li><b>Saving drafts with large images</b> — Fixed &quot;Couldn’t Save Draft&quot; when images in a signature, quote, or body added up to more than 4 MB. Large images are now uploaded separately and still appear in the body.</li><li><b>Images in attached EML messages</b> — Images embedded in an attached EML message now show when you open it.</li></ul>
+<p>Requires macOS 26 or later · [Help](<a href="https://mail.fakukulab.com/help-en.html)">https://mail.fakukulab.com/help-en.html)</a></p>
+      ]]></description>
+      <enclosure url="https://github.com/fakukulab/fakuku-mail/releases/download/v1.0.11/FAKUKU-Mail-1.0.11.dmg" type="application/octet-stream" sparkle:edSignature="zfO3D7mbuHqKwOnbxDzSIe8TJz01Le/tcgHA7x2So5307DRi+BWC/MXj9LqZznyj+OeQH9SUGY6ca9ffvG71Dw==" length="7784880"/>
+    </item>
+    <item>
       <title>FAKUKU Mail 1.0.10</title>
       <pubDate>Tue, 24 Nov 2026 16:18:19 GMT</pubDate>
       <sparkle:version>202611250117</sparkle:version>
