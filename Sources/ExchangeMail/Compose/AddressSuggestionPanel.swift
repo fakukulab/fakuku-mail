@@ -95,6 +95,8 @@ final class AddressSuggestionPanel: NSObject, NSTableViewDataSource, NSTableView
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)
         items = []
+        // 표도 비운다: 그대로 두면 다음 레이아웃 때 예전 줄 수로 items[row]를 읽어 앱이 꺼진다 (1.0.11 충돌)
+        table.reloadData()
     }
 
     /// ↑↓: 한 줄씩, 끝에서 멈춘다
@@ -137,6 +139,8 @@ final class AddressSuggestionPanel: NSObject, NSTableViewDataSource, NSTableView
             ])
             return c
         }()
+        // 표가 예전 줄 수로 물을 수 있다 (목록이 바뀌는 사이): 없는 줄은 만들지 않는다
+        guard items.indices.contains(row) else { return nil }
         cell.textField?.stringValue = items[row]
         return cell
     }

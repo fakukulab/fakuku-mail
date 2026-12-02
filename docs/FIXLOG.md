@@ -1,5 +1,11 @@
 # Fix log
 
+## 2026-12-02 받는 사람 칸에서 주소를 입력하다 앱이 꺼짐 (1.0.11)
+
+증상: 새 메일의 받는 사람 칸에 입력하다가 EXC_BREAKPOINT. 꺼진 곳은 `AddressSuggestionPanel.tableView(_:viewFor:row:)`의 `items[row]` (Index out of range).
+원인: `hide()`가 `items`만 비우고 표는 그대로 둬서, 다음 레이아웃 때 표가 예전 줄 수로 줄을 물었다.
+고침: `hide()`에서 `table.reloadData()`, `viewFor`는 범위 밖 줄이면 nil.
+
 ## 2026-11-30 큰 서명·본문 그림이 있으면 "메시지를 저장하지 못했습니다" (1.0.11)
 
 증상: 초안을 저장하면 "본문 안 그림(서명, 인용문 포함)이 너무 커서 보낼 수 없습니다" 알림이 뜨고 임시 보관함에 저장되지 않는다.
