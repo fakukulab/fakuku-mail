@@ -41,6 +41,29 @@ struct HTMLView: NSViewRepresentable {
         var lastHTML = ""
         var onMailto: (URL) -> Void = { _ in }
 
+        /// 새 본문이 정해지면 바로 투명하게 두었다가 그려진 뒤 부드럽게 나타낸다 (흰 바탕이 번쩍이지 않게).
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            guard !Motion.reduced else { return }
+            webView.alphaValue = 0
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            guard webView.alphaValue < 1 else { return }
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = Motion.fadeSeconds
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                webView.animator().alphaValue = 1
+            }
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
+            webView.alphaValue = 1
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
+            webView.alphaValue = 1
+        }
+
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                      decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
             guard navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url else {

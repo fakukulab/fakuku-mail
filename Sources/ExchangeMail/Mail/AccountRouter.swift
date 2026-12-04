@@ -186,6 +186,10 @@ final class AccountRouter: MailService {
 
     // MARK: 메일 하나
 
+    func cachedMessageReader(id: String) -> (@Sendable () -> CachedMessage?)? {
+        (try? forMessage(id))?.cachedMessageReader(id: id)
+    }
+
     func message(id: String) async throws -> MailMessage {
         let m = try await forMessage(id).message(id: id)
         if let e = m.event?.id { eventOwner[e] = messageOwner[id] ?? store.active?.id }

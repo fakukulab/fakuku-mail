@@ -19,14 +19,17 @@ struct MessageListView: View {
     @AppStorage(Prefs.swipeLeft) private var swipeLeft = SwipeAction.delete
     @AppStorage(Prefs.swipeLeftMore) private var swipeLeftMore = true
 
+    /// 목록 끝에서 이만큼 남으면 다음 쪽을 미리 받는다
+    private static let loadAheadRows = 30
+
     var body: some View {
         @Bindable var model = model
         List(selection: $model.selection) {
             if threaded {
                 // 대화 한 줄의 tag는 대화의 최근 메일 id다.
                 let conversations = model.conversations
-                // 끝에서 열 줄 전에 다음 쪽을 미리 부른다: 맨 끝에서 멈칫하지 않게.
-                let tail = Set(conversations.suffix(10).map(\.id))
+                // 끝에서 서른 줄 전에 다음 쪽을 미리 부른다: 빠르게 스크롤해도 맨 끝에서 멈칫하지 않게 (맥 Mail처럼).
+                let tail = Set(conversations.suffix(Self.loadAheadRows).map(\.id))
                 ForEach(conversations) { c in
                     ConversationRow(conversation: c, me: model.auth.email, vip: model.mailboxes.vip(for: c.latest),
                                     flagColor: c.messages.last(where: \.isFlagged).flatMap { model.flagColor(for: $0) },
@@ -45,7 +48,7 @@ struct MessageListView: View {
                         }
                 }
             } else {
-                let tail = Set(model.messages.suffix(10).map(\.id))
+                let tail = Set(model.messages.suffix(Self.loadAheadRows).map(\.id))
                 ForEach(model.messages) { m in
                     MessageRow(message: m, folderTag: model.folderTag(for: m), vip: model.mailboxes.vip(for: m),
                                flagColor: model.flagColor(for: m), previewLines: previewLines, boldUnread: boldUnread,
@@ -113,7 +116,7 @@ struct MessageListView: View {
         // 오프라인이면 목록 위에 안내 막대 (S-026)
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
-                if model.isOffline { OfflineBar() }
+                if model.isOffline { OfflineBar().transition(.move(edge: .top).combined(with: .opacity)) }
                 // 지운 편지함 비우기, 모두 읽음 같은 오래 걸리는 일 (M17)
                 if let progress = model.progressText {
                     HStack(spacing: Space.sm) {
@@ -126,9 +129,14 @@ struct MessageListView: View {
                     .padding(.horizontal, Space.margin)
                     .padding(.vertical, Space.sm)
                     .background(.bar)
+                    .transition(.move(edge: .top).combined(with: .opacity))
                 }
-                if model.listFilter.isActive { FilterBar() }
+                if model.listFilter.isActive { FilterBar().transition(.move(edge: .top).combined(with: .opacity)) }
             }
+            // 안내 막대가 나타나고 사라질 때 목록이 갑자기 밀리지 않게
+            .motion(Motion.quick, value: model.isOffline)
+            .motion(Motion.quick, value: model.progressText != nil)
+            .motion(Motion.quick, value: model.listFilter.isActive)
         }
         .navigationTitle(model.listTitle)
         .navigationSubtitle(subtitle)

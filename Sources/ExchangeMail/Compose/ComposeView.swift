@@ -155,15 +155,22 @@ struct ComposeView: View {
             } else {
                 compose.editor.focusStart()
             }
-            // 쓰는 동안 5초마다 이 Mac에 저장하고(S-072, 인터넷과 상관없이), 30초마다 임시 보관함에 저장한다 (S-022).
-            // 바뀐 것이 없으면 아무것도 하지 않는다. 이 Mac에만 저장된 것은 연결되면 다음 30초에 올라간다.
-            var tick = 0
+            // 자동 저장 (표시 없음): 쓰다가 잠깐 멈추면 바로 이 Mac에(1초), 임시 보관함에(2초) 저장한다.
+            // 계속 쓰는 중에도 8초·20초마다 저장한다 (DraftAutosavePacer). 바뀐 것이 없으면 아무것도 하지 않는다.
+            // 이 Mac에만 저장된 것은 연결되면 다음 서버 저장 때 올라간다 (S-072, S-022).
+            var pacer = DraftAutosavePacer()
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(5))
+                try? await Task.sleep(for: .milliseconds(500))
                 if Task.isCancelled { break }
-                tick += 1
-                compose.saveLocally(app: model)
-                if tick % 6 == 0, compose.autosavesToServer { await compose.saveDraft(app: model) }
+                let serverDirty = compose.hasUnsavedChanges || compose.savedOnlyOnMac
+                let decision = pacer.decide(now: Date(), fingerprint: compose.fingerprint,
+                                            localDirty: compose.hasUnsavedLocalChanges, serverDirty: serverDirty,
+                                            serverEnabled: compose.autosavesToServer)
+                if decision.local { compose.saveLocally(app: model) }
+                if decision.server {
+                    let ok = await compose.saveDraft(app: model)
+                    pacer.serverSaveFinished(now: Date(), succeeded: ok)
+                }
             }
         }
         // 닫기 단추·⌘W: 쓰던 것이 있으면 저장할지 묻는다 (S-083, 맥 Mail과 같다)
@@ -267,6 +274,10 @@ struct ComposeView: View {
             }
         }
         .textFieldStyle(.plain)
+        // 참조·숨은 참조·답장 받을 사람 칸이 켜지고 꺼질 때 부드럽게
+        .motion(Motion.list, value: fieldCc)
+        .motion(Motion.list, value: fieldBcc)
+        .motion(Motion.list, value: fieldReplyTo)
     }
 
     /// 계정 하나의 "이름 – 주소"
@@ -426,19 +437,16 @@ struct ComposeView: View {
 
     // MARK: 툴바
 
-    /// 창 제목 아래: 초안 저장 상태.
+    /// 창 제목 아래: 큰 첨부 올리는 진행과 오프라인 안내만. 초안 저장 표시는 없다.
     private var draftStatus: String {
         if let status = compose.uploadStatus {
             return compose.uploadFraction.map { "\(status) · \(Int(($0 * 100).rounded()))%" } ?? status
         }
-        if compose.savingDraft { return L("메시지 저장 중…") }
+        // 저장됐다는 표시는 하지 않는다 (자동으로 바로 저장). 오프라인일 때만 알린다: 이 Mac에만 있다는 것은 알아야 한다.
         if compose.savedOnlyOnMac, let date = compose.lastDraftSave {
             return L("오프라인: 이 Mac에 저장됨 \(date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: AppLanguage.locale))) · 연결되면 임시 보관함에 올립니다")
         }
-        if let date = compose.lastDraftSave {
-            return L("메시지 저장됨 \(date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: AppLanguage.locale)))")
-        }
-        return compose.savedDraftID != nil ? L("임시 보관함의 메시지") : ""
+        return ""
     }
 
     @ToolbarContentBuilder

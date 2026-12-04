@@ -60,7 +60,11 @@ final class AppModel {
     }
 
     // 목록
-    var messages: [MailMessage] = []
+    var messages: [MailMessage] = [] {
+        didSet { messagesRevision &+= 1 }
+    }
+    /// `messages`·`relatedMessages`가 바뀐 횟수. 대화 묶기 결과를 다시 쓸지 정할 때만 쓴다.
+    @ObservationIgnored var messagesRevision = 0
     /// 다음 스마트 메일상자 불러오기는 처음부터 (새로 고침을 눌렀다)
     var smartRescanRequested = false
     private(set) var nextLink: String?
@@ -260,7 +264,7 @@ final class AppModel {
             if let kept = unreadFilterKept, kept != selectedMessageID {
                 unreadFilterKept = nil
                 if listFilter.unread {
-                    Task { @MainActor in self.messages.removeAll { $0.id == kept && !$0.isUnread } }
+                    Task { @MainActor in withMotion { self.messages.removeAll { $0.id == kept && !$0.isUnread } } }
                 }
             }
             allowRemoteFor = nil
@@ -305,7 +309,9 @@ final class AppModel {
     /// Siri·단축어가 연 새 메일 (ContentView가 작성 창을 연다)
     var pendingCompose: ComposeDraft?
     /// 대화별로 정리할 때 함께 세는 다른 폴더의 메일 (받은 편지함이면 보낸 편지함, 보낸 편지함이면 받은 편지함)
-    var relatedMessages: [MailMessage] = []
+    var relatedMessages: [MailMessage] = [] {
+        didSet { messagesRevision &+= 1 }
+    }
     /// 스냅숏에서 로그인 화면을 찍을 때만 켠다.
     var previewSignIn = false
     /// 스냅숏에서 작성 창의 보내기 취소 창을 찍을 때만 켠다 (S-085).
@@ -449,6 +455,14 @@ final class AppModel {
     }
     var remoteContentAllowed: Bool { detail != nil && allowRemoteFor == detail?.id }
 
+    /// 방금 고른 메일의 본문이 아직 오지 않았을 때 대신 보일 목록 줄 (머리글과 미리보기 글).
+    /// 클릭하면 바로 그 메일이 보이고, 본문이 오면 바뀐다. 이전 메일이 남아 보이지 않는다.
+    /// 대화 안에서 다른 메일을 펼칠 때(shownMessageID)는 대화 막대가 사라지지 않게 쓰지 않는다.
+    var placeholderMessage: MailMessage? {
+        guard shownMessageID == nil, multipleSelectionCount == 0, let id = selectedMessageID, detail?.id != id else { return nil }
+        return messages.first { $0.id == id }
+    }
+
     // MARK: 불러오기
 
     /// 폴더와 목록을 처음부터 불러온다 (로그인 직후).
@@ -576,6 +590,7 @@ final class AppModel {
             messages = arrange(search.isEmpty ? withPendingDrafts(page.messages, folderID: folderID) : page.messages,
                                serverFiltered: serverFiltered)
             Task { await loadRelated(for: folderID, searching: !search.isEmpty) }
+            if search.isEmpty { prefetchTopOfList() }
             // iCloud·Gmail 받은 편지함: 차단된 보낸 사람의 메일을 지운 편지함으로 (설정 > 정크 메일 > 차단됨)
             Task { await sweepVisibleBlocked() }
             addressBook.noteSeen(page.messages, me: auth.email)
@@ -668,6 +683,19 @@ final class AppModel {
             updateMenu()
             return
         }
+        // 앱을 다시 켠 뒤에도 한 번 열었던 메일은 이 Mac에 저장된 본문으로 바로 보인다 (서버를 기다리지 않는다).
+        // 임시 보관함 초안은 다른 기기에서 고쳤을 수 있어 서버에서 다시 받는다.
+        if detailCache.get(id) == nil, selectedFolder?.kind != "drafts", let read = service.cachedMessageReader(id: id) {
+            let saved = await Task.detached(priority: .userInitiated) { read() }.value
+            guard id == displayedMessageID else { return }
+            if let saved, detailCache.get(id) == nil {
+                detailCache.put(id, DetailCache.Entry(
+                    message: saved.message,
+                    attachments: saved.attachments ?? (Self.needsAttachments(saved.message) ? nil : [])))
+                // 보이는 것은 저장된 본문이지만, 서버에는 이미 없을 수 있다(다른 기기가 옮기거나 지웠다): 뒤에서 확인한다.
+                Task { await revalidateStored(id) }
+            }
+        }
         // 한 번 열었거나 미리 받은 메일: 서버를 기다리지 않고 바로 보인다.
         if let hit = detailCache.get(id) {
             let m = withCurrentState(hit.message)
@@ -733,6 +761,16 @@ final class AppModel {
         } catch {
             report(error)
         }
+    }
+
+    /// 이 Mac에 저장된 본문으로 보인 메일이 서버에 아직 있는지 뒤에서 확인한다. 없으면(404) 목록에서 빼고 알린다.
+    /// 다른 오류(오프라인 등)는 조용히 넘긴다: 저장된 본문이 이미 보이고 있다.
+    func revalidateStored(_ id: String) async {
+        do {
+            _ = try await service.message(id: id)
+        } catch let error as GraphError where error.status == 404 {
+            forgetMissing(id, opened: id == displayedMessageID)
+        } catch {}
     }
 
     /// 서버에서 사라진 메일을 목록과 기억에서 빼고, 목록을 조용히 새로 고친다 (오류 창을 띄우지 않는다).
@@ -899,7 +937,7 @@ final class AppModel {
         guard messages.contains(where: { gone.contains($0.id) }) else { return }
         // 줄은 다음 차례에 뺀다: 표가 선택을 바꾸는 도중일 수 있다 (NSTableView 재진입 경고)
         Task { @MainActor in
-            self.messages.removeAll { gone.contains($0.id) && !$0.isUnread }
+            withMotion { self.messages.removeAll { gone.contains($0.id) && !$0.isUnread } }
             let left = self.selection.subtracting(gone)
             if left != self.selection { self.selection = left }
         }
@@ -984,7 +1022,7 @@ final class AppModel {
         }
         guard !moves.isEmpty else { return }
         let movedOld = Set(targets.prefix(moves.count).map(\.id))
-        messages.removeAll { movedOld.contains($0.id) }
+        withMotion { messages.removeAll { movedOld.contains($0.id) } }
         selection = []
         let remaining = navigationOrder
         // 설정 > 보기 > "메시지를 폐기하거나 아카이브한 후 자동으로 다음 메시지를 봅니다"

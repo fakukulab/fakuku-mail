@@ -1581,6 +1581,23 @@ enum SelfTest {
                 check("기억해 둔 메일은 불러오는 중 막대가 뜨지 않는다", !model.isLoadingDetail)
                 model.selectedMessageID = nil
             }
+            // 처음 누르는 메일(기억에 없다)은 이전 메일을 남기지 않고 목록 줄의 정보로 바로 보인다
+            if speedOrder.count >= 3 {
+                let fresh = speedOrder[2]
+                model.detailCache.remove(fresh)
+                model.selectedMessageID = speedOrder[0]
+                try? await Task.sleep(for: .seconds(0.3))
+                model.detailCache.remove(fresh)
+                model.selectedMessageID = fresh
+                check("성능: 처음 누른 메일은 본문이 오기 전에도 그 메일의 머리글이 보인다",
+                      model.detail?.id == fresh || model.placeholderMessage?.id == fresh)
+                try? await Task.sleep(for: .seconds(0.8))
+                check("성능: 본문이 오면 자리표시가 사라진다", model.detail?.id == fresh && model.placeholderMessage == nil)
+                model.selectedMessageID = nil
+            }
+            let revisionBefore = model.messagesRevision
+            _ = model.conversations
+            check("성능: 목록을 읽기만 하면 변경 횟수가 늘지 않는다", model.messagesRevision == revisionBefore)
             let firstGrouping = model.conversations
             let memoKey = model.conversationMemo?.key
             check("성능: 메일이 그대로면 대화 묶음을 다시 만들지 않는다",

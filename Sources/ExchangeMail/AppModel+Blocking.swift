@@ -187,7 +187,7 @@ extension AppModel {
             }
         }
         if !moved.isEmpty {
-            messages.removeAll { moved.contains($0.id) }
+            withMotion { messages.removeAll { moved.contains($0.id) } }
             selection.subtract(moved)
             if let id = selectedMessageID, moved.contains(id) { selectedMessageID = nil }
             threadCache = [:]

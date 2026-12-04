@@ -77,20 +77,32 @@ extension AppModel {
         return out
     }
 
-    /// 목록의 다음 두 통과 이전 한 통을 미리 받아 둔다 (본문, 그림이 있으면 첨부 목록).
-    /// 서버 한도를 넘지 않게: 한 번에 한 통씩 차례로, 다른 요청이 몰려 있거나 최근에 막혔으면(2분) 쉰다.
+    /// 목록의 다음 네 통과 이전 두 통을 미리 받아 둔다 (본문, 그림이 있으면 첨부 목록): 위아래로 넘기거나 눌러도 바로 보이게.
     func prefetchNeighbors(of id: String) {
-        // 설정 > 일반 > 미리 받기
-        guard Prefs.bool(Prefs.prefetch, true), GraphThrottle.isCalm else { return }
         let order = navigationOrder
         guard let i = order.firstIndex(of: id) else { return }
-        let neighbors = [i + 1, i + 2, i - 1].filter { order.indices.contains($0) }.map { order[$0] }
-            .filter { detailCache.get($0) == nil && !detailCache.inFlight.contains($0) }
-        guard !neighbors.isEmpty else { return }
+        prefetch([i + 1, i + 2, i + 3, i - 1, i + 4, i - 2].filter { order.indices.contains($0) }.map { order[$0] })
+    }
+
+    /// 폴더를 열면 맨 위 몇 통을 미리 받아 둔다: 처음 누르는 메일도 바로 보이게.
+    func prefetchTopOfList() {
+        let top = Array(navigationOrder.prefix(6))
+        prefetch(top.filter { $0 != displayedMessageID })
+    }
+
+    /// 서버 한도를 넘지 않게: 한 번에 한 통씩 차례로, 다른 요청이 몰려 있거나 최근에 막혔으면(2분) 쉰다.
+    /// 이 Mac에 저장돼 있으면 서버에 묻지 않고 기억으로 올린다.
+    func prefetch(_ ids: [String]) {
+        // 설정 > 일반 > 미리 받기
+        guard Prefs.bool(Prefs.prefetch, true) else { return }
+        let targets = ids.filter { detailCache.get($0) == nil && !detailCache.inFlight.contains($0) }
+        guard !targets.isEmpty else { return }
         prefetchTask?.cancel()
         prefetchTask = Task(priority: .utility) { [weak self] in
-            for next in neighbors {
-                guard let self, !Task.isCancelled, GraphThrottle.isCalm else { return }
+            for next in targets {
+                guard let self, !Task.isCancelled else { return }
+                if await self.promoteFromDisk(next) { continue }
+                guard GraphThrottle.isCalm else { return }
                 // 사용자가 연 메일의 요청이 먼저: 관문이 바쁘면 잠깐 기다린다.
                 var waited = 0
                 while GraphMailService.gate.isBusy && waited < 20 {
@@ -107,5 +119,17 @@ extension AppModel {
                 self.detailCache.put(next, DetailCache.Entry(message: m, attachments: attachments))
             }
         }
+    }
+
+    /// 이 Mac에 저장된 본문이 있으면 기억(메모리)으로 올린다. 올렸으면 true.
+    private func promoteFromDisk(_ id: String) async -> Bool {
+        guard selectedFolder?.kind != "drafts", let read = service.cachedMessageReader(id: id) else { return false }
+        guard let saved = await Task.detached(priority: .utility, operation: { read() }).value else { return false }
+        if detailCache.get(id) == nil {
+            detailCache.put(id, DetailCache.Entry(
+                message: saved.message,
+                attachments: saved.attachments ?? (Self.needsAttachments(saved.message) ? nil : [])))
+        }
+        return true
     }
 }

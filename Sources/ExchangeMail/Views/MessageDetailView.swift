@@ -28,11 +28,15 @@ struct MessageDetailView: View {
                 ContentUnavailableView(L("메시지 \(model.multipleSelectionCount)개 선택됨"), systemImage: "tray.full",
                                        description: Text(L("보관, 지우기, 이동, 읽음, 깃발을 한 번에 할 수 있습니다.")))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let row = model.placeholderMessage {
+                MessagePlaceholder(message: row)
+                    .transition(.opacity)
             } else if let m = model.detail, model.displayedMessageID != nil {
                 // 새 메일을 받는 동안에는 지금 보이는 메일을 그대로 둔다 (진행 표시로 비우지 않아 깜빡이지 않는다).
                 VStack(alignment: .leading, spacing: 0) {
                     if threaded && model.thread.count > 1 {
                         ThreadStrip()
+                            .transition(.opacity)
                         // 잡는 자리가 아래 머리글에 가려지지 않게 앞에 둔다.
                         ThreadResizeHandle()
                             .zIndex(1)
@@ -70,9 +74,12 @@ struct MessageDetailView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        // 새 메일을 받는 동안: 이전 메일을 두고 맨 위에 얇은 진행 막대와 "불러오는 중…"
+        // 메일이 바뀔 때 번쩍이지 않고 부드럽게 (미리 보인 줄 → 본문), 대화 막대가 생기고 사라질 때도
+        .motion(Motion.fade, value: model.placeholderMessage?.id)
+        .motion(Motion.quick, value: model.thread.count > 1)
+        // 대화 안에서 다른 메일을 펼치는 동안: 지금 메일을 두고 맨 위에 얇은 진행 막대와 "불러오는 중…"
         .overlay(alignment: .top) {
-            if model.isLoadingDetail && model.detail != nil {
+            if model.isLoadingDetail && model.detail != nil && model.placeholderMessage == nil {
                 LoadingStrip()
             }
         }
@@ -99,6 +106,27 @@ struct MessageDetailView: View {
         .padding(.horizontal, Space.margin)
         .padding(.vertical, Space.sm)
         .background(.bar)
+    }
+}
+
+/// 본문이 오기 전에 목록 줄의 정보로 먼저 보이는 화면: 머리글(보낸 사람, 제목, 날짜)과 미리보기 글.
+/// 한 번 열었거나 미리 받은 메일은 이 화면 없이 바로 본문이 보인다.
+struct MessagePlaceholder: View {
+    let message: MailMessage
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            MessageHeader(message: message, attachments: []) { _ in }
+            Divider()
+            ScrollView {
+                Text(message.bodyPreview ?? "")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Space.margin)
+            }
+        }
+        .overlay(alignment: .top) { LoadingStrip() }
     }
 }
 
@@ -464,7 +492,7 @@ struct ThreadStrip: View {
                 // 대화가 길어도 지금 보는 줄이 보이게 스크롤한다.
                 .onAppear { if let id = model.displayedMessageID { proxy.scrollTo(id, anchor: .center) } }
                 .onChange(of: model.displayedMessageID) { _, id in
-                    if let id { withAnimation { proxy.scrollTo(id, anchor: .center) } }
+                    if let id { withMotion { proxy.scrollTo(id, anchor: .center) } }
                 }
             }
             .frame(maxHeight: height)

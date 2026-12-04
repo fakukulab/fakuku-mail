@@ -636,9 +636,6 @@
 "큰 첨부 올리는 중" = "Uploading large attachments";
 "큰 첨부는 따로 올려 보냅니다. 보내기를 누른 뒤 창 제목 아래에서 진행률을 볼 수 있습니다." = "Large attachments are uploaded separately. After you click Send, you can see the progress under the window title.";
 "본문 그림 %@개가 일반 첨부로 나갑니다. 서명 그림은 본문에 남습니다." = "%@ inline images will be sent as regular attachments. Signature images stay in the body.";
-"메시지 저장 중…" = "Saving draft…";
-"메시지 저장됨 %@" = "Draft saved %@";
-"임시 보관함의 메시지" = "Draft in Drafts";
 "삭제" = "Delete";
 "이 메일과 저장된 메시지를 버립니다" = "Discards this message and the saved draft";
 "메시지 저장" = "Save Draft";

@@ -17,7 +17,16 @@ nonisolated struct MessagePage: Sendable {
     var serverFiltered = true
 }
 
+/// 이 Mac에 저장된 메일 한 통 (본문과, 받아 둔 첨부 목록)
+nonisolated struct CachedMessage: Sendable {
+    var message: MailMessage
+    /// nil이면 첨부 목록은 아직 받지 않았다
+    var attachments: [FileAttachment]?
+}
+
 extension MailService {
+    func cachedMessageReader(id: String) -> (@Sendable () -> CachedMessage?)? { nil }
+
     /// 필터 없이 최근 순 (예전 호출과 셀프 테스트)
     func messages(folderID: String, search: String?) async throws -> MessagePage {
         try await messages(folderID: folderID, search: search, filter: nil, oldestFirst: false)
@@ -71,6 +80,9 @@ struct SmartQuery {
 
 /// 메일 서버와의 대화. 실제 계정은 GraphMailService, 데모·테스트는 DemoMailService.
 protocol MailService: AnyObject {
+    /// 이 Mac에 저장해 둔 메일 본문 (서버를 기다리지 않고 바로 보이려고). 없거나 저장하지 않는 서비스는 nil.
+    /// 파일을 읽는 일이라 읽는 함수를 돌려주고, 부르는 쪽이 메인 스레드 밖에서 실행한다. 저장된 것이 없으면 nil.
+    func cachedMessageReader(id: String) -> (@Sendable () -> CachedMessage?)?
     func folders() async throws -> [MailFolder]
     /// 폴더마다 차지한 크기(바이트). 계정 정보 창이 쓴다 (S-074). 모르는 폴더는 빠진다.
     func folderSizes(_ folderIDs: [String]) async throws -> [String: Int64]

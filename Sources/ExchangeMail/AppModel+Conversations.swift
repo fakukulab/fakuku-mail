@@ -12,9 +12,9 @@ extension AppModel {
     /// 목록이 그려질 때마다 불린다. 메일·관련 메일·정렬이 그대로면 지난번 결과를 쓴다
     /// (수백 통을 대화로 묶는 일을 스크롤·선택 때마다 되풀이하지 않게).
     var conversations: [Conversation] {
+        // 메일 수백 통을 해시하는 대신, 목록이 바뀐 횟수로 같은지 본다 (스크롤·선택으로 그려질 때마다 불린다).
         var hasher = Hasher()
-        hasher.combine(messages)
-        hasher.combine(relatedMessages)
+        hasher.combine(messagesRevision)
         hasher.combine(listSort.key)
         hasher.combine(listSort.descending)
         let key = hasher.finalize()

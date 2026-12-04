@@ -67,6 +67,15 @@ final class CachedMailService: MailService {
 
     // MARK: 읽기
 
+    /// 한 번 열었던 메일은 서버를 기다리지 않고 이 Mac에 저장된 것으로 바로 보인다 (받은 메일은 바뀌지 않는다).
+    func cachedMessageReader(id: String) -> (@Sendable () -> CachedMessage?)? {
+        guard PendingDrafts.id(fromMessageID: id) == nil, enabled(), let c = cache else { return nil }
+        return {
+            guard let saved = c.message(id: id), saved.message.body != nil else { return nil }
+            return CachedMessage(message: saved.message, attachments: saved.attachments)
+        }
+    }
+
     func folderSizes(_ folderIDs: [String]) async throws -> [String: Int64] {
         try await write(L("크기를 셀")) { try await remote.folderSizes(folderIDs) }
     }
