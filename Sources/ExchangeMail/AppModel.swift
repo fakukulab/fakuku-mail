@@ -564,7 +564,8 @@ final class AppModel {
         // 필터가 켜져 있으면 저장된 목록에도 건다 (1.0.2: 거르지 않은 목록이 잠깐, 오프라인이면 계속 보였다)
         if messages.isEmpty, search.isEmpty, let saved = cachedService?.cache?.list(folderID: folderID) {
             let list = withPendingDrafts(saved.messages, folderID: folderID)
-            messages = listFilter.isActive ? arrange(list, serverFiltered: false) : list
+            // 가상 메일상자(VIP, 스마트, 깃발)의 저장본은 정렬·필터를 앱이 건다
+            messages = listFilter.isActive || VirtualMailbox.isVirtual(folderID) ? arrange(list, serverFiltered: false) : list
         }
         isLoading = true
         defer { isLoading = false }
@@ -589,6 +590,10 @@ final class AppModel {
             let serverFiltered = page.serverFiltered && !VirtualMailbox.isVirtual(folderID) && search.isEmpty
             messages = arrange(search.isEmpty ? withPendingDrafts(page.messages, folderID: folderID) : page.messages,
                                serverFiltered: serverFiltered)
+            // 다음에 누르면 바로 보이게 마지막 결과를 저장해 둔다 (VIP, 스마트 메일상자, 깃발, 모든 받은 편지함)
+            if search.isEmpty, VirtualMailbox.isVirtual(folderID) {
+                cachedService?.rememberList(folderID: folderID, messages: page.messages)
+            }
             Task { await loadRelated(for: folderID, searching: !search.isEmpty) }
             if search.isEmpty { prefetchTopOfList() }
             // iCloud·Gmail 받은 편지함: 차단된 보낸 사람의 메일을 지운 편지함으로 (설정 > 정크 메일 > 차단됨)

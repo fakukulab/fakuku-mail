@@ -165,6 +165,13 @@ final class CachedMailService: MailService {
         return MessagePage(messages: merged, nextLink: nil, serverFiltered: false)
     }
 
+    /// VIP·스마트 메일상자·깃발 같은 가상 메일상자의 마지막 결과를 저장해 둔다: 다음에 누르면 서버를 기다리지 않고 바로 보인다.
+    /// 설정 > 계정 > "최근 메일을 이 Mac에 저장"을 끄면 저장하지 않는다.
+    func rememberList(folderID: String, messages: [MailMessage]) {
+        guard let c = writableCache else { return }
+        Self.writer.async { c.saveList(folderID: folderID, messages: messages, nextLink: nil) }
+    }
+
     /// 새 메일만 찾을 때 앞으로 겹쳐 찾는 시간
     static let smartOverlap: TimeInterval = 3600
 

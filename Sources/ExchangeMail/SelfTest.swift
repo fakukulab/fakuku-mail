@@ -1299,6 +1299,18 @@ enum SelfTest {
             check("S-046 하나라도 만족이면 더 넓게 모인다",
                   model.messages.count >= strictCount && !model.messages.isEmpty
                       && model.messages.allSatisfy { $0.isUnread || $0.hasAttachments == true })
+            // 스마트 메일상자·VIP는 마지막 결과를 저장해 두었다가 다음에 누르면 바로 보인다
+            try? await Task.sleep(for: .seconds(0.4))
+            let rememberedSmart = model.cachedService?.cache?.list(folderID: unreadAttach.id)
+            check("성능: 스마트 메일상자의 마지막 결과를 저장해 둔다 (다음에 바로 보이게)",
+                  rememberedSmart != nil && rememberedSmart?.messages.isEmpty == false)
+            model.selectedFolderID = "inbox"
+            try? await Task.sleep(for: .seconds(0.3))
+            model.selectedFolderID = unreadAttach.id
+            try? await Task.sleep(for: .milliseconds(30))
+            check("성능: 스마트 메일상자를 다시 누르면 서버 응답 전에 저장된 결과가 보인다 (비어 있지 않다)",
+                  !model.messages.isEmpty)
+            try? await Task.sleep(for: .seconds(0.5))
             let sentBox = SmartMailbox(name: "보낸 메일", conditions: [.init(field: .folder, value: "sentitems")])
             model.saveSmart(sentBox)
             try? await Task.sleep(for: .seconds(0.6))

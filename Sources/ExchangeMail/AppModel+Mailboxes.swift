@@ -34,10 +34,12 @@ extension AppModel {
             // 모든 받은 편지함 (M23): 계정마다 받은 편지함 첫 쪽을 합친다
             return try await router.allInboxes(inboxIDs: inboxIDs)
         case .allVIPs:
-            var all: [MailMessage] = []
-            for vip in mailboxes.vips {
-                all += try await service.messages(fromSender: vip.address).messages
+            // VIP마다 따로 찾아야 하므로 동시에 묻는다 (한 명씩 차례로 기다리면 사람 수만큼 느렸다)
+            let searches = mailboxes.vips.map { vip in
+                Task { try await self.service.messages(fromSender: vip.address).messages }
             }
+            var all: [MailMessage] = []
+            for search in searches { all += try await search.value }
             let sorted = all.sorted { ($0.receivedDateTime ?? .distantPast) > ($1.receivedDateTime ?? .distantPast) }
             return MessagePage(messages: sorted, nextLink: nil, serverFiltered: false)
         case .smart(let id):
