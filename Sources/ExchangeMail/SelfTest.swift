@@ -1811,7 +1811,16 @@ enum SelfTest {
                 check("입력 언어: 새 메시지에는 없다", model.draft(.new)?.inputLanguage == nil)
                 model.selectedMessageID = nil
             }
-            check("입력 언어: 영어 입력 소스는 늘 찾을 수 있다 (조회만, 바꾸지 않는다)", InputSourceSwitcher.source(forLanguage: "en") != nil)
+            // 입력 소스 찾기 (조회만, 바꾸지 않는다). 이 Mac에 켜 둔 입력 소스에 따라 맞는 것이 나와야 한다.
+            let enabledSources = InputSourceSwitcher.selectableSources()
+            check("입력 언어: 영어 입력 소스는 늘 찾을 수 있다", InputSourceSwitcher.source(forLanguage: "en") != nil)
+            for code in ["ko", "ja", "zh-Hans", "zh-Hant", "ru"] {
+                let enabledHere = enabledSources.contains { InputSourceSwitcher.languages(of: $0).contains { $0 == code || $0.hasPrefix(code + "-") } }
+                let found = InputSourceSwitcher.source(forLanguage: code)
+                check("입력 언어: \(code) 입력 소스는 이 Mac에 켜져 있으면 고를 수 있는 것으로 찾는다 (켜져 있음: \(enabledHere))",
+                      enabledHere == (found != nil),
+                      "찾은 것 \(found.flatMap { InputSourceSwitcher.id(of: $0) } ?? "없음")")
+            }
             do {
                 // 본문 입력 칸이 초점을 받으면 앱에 알린다 (웹 편집기 → 앱)
                 let rich = RichTextController()
