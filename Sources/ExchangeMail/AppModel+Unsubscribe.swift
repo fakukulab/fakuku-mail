@@ -27,7 +27,7 @@ extension AppModel {
         if let parts = info.mailtoParts, let me = auth.email {
             let input = ComposeSender.Input(
                 from: MailAddress(name: auth.displayName, address: me), to: parts.to, cc: "", bcc: "",
-                subject: parts.subject, bodyHTML: "<p>Unsubscribe</p>", files: [], extraAttachments: [],
+                subject: parts.subject, bodyHTML: "<p>Unsubscribe</p>", font: .current, files: [], extraAttachments: [],
                 draft: ComposeDraft(), fixEnabled: false)
             do {
                 let plan = try ComposeSender.prepare(input, options: .off, forDraft: false)

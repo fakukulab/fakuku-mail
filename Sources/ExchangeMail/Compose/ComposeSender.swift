@@ -3,14 +3,16 @@ import Foundation
 import UniformTypeIdentifiers
 
 /// 작성 창의 입력을 보정된 MIME으로 만든다. 작성 창과 셀프 테스트가 같이 쓴다.
-struct ComposeSender {
-    struct Input {
+nonisolated struct ComposeSender {
+    struct Input: Sendable {
         var from: MailAddress
         var to: String
         var cc: String
         var bcc: String
         var subject: String
         var bodyHTML: String
+        /// 보내는 본문의 기본 서체 (설정의 메시지 서체). 입력을 만드는 쪽이 메인 스레드에서 정한다.
+        var font: MessageFont
         var files: [URL]
         var extraAttachments: [OutgoingAttachment]
         var draft: ComposeDraft
@@ -58,7 +60,7 @@ struct ComposeSender {
     }
 
     /// 보내는 HTML. 본문 기본 서체는 설정의 메시지 서체 (작성 창에서 보던 그대로 받는 사람에게 보이게)
-    static func wrap(_ body: String, font: MessageFont = .current) -> String {
+    static func wrap(_ body: String, font: MessageFont) -> String {
         "<html><head><meta charset=\"utf-8\"></head><body style=\"\(font.css)\">\(body)</body></html>"
     }
 
@@ -108,7 +110,7 @@ struct ComposeSender {
             attachments.append(OutgoingAttachment(filename: url.lastPathComponent, mimeType: mimeType(for: url), data: data))
         }
         var message = OutgoingMessage(from: input.from, to: to.valid, cc: cc.valid, bcc: bcc.valid,
-                               subject: input.subject, html: wrap(input.bodyHTML), attachments: attachments,
+                               subject: input.subject, html: wrap(input.bodyHTML, font: input.font), attachments: attachments,
                                inReplyTo: input.draft.inReplyTo, references: input.draft.references,
                                importance: input.importance == "normal" ? nil : input.importance)
         message.replyTo = replyTo.valid

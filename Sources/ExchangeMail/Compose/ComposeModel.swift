@@ -36,6 +36,10 @@ final class ComposeModel {
     /// 임시 보관함에 있는 이 메일의 초안 id
     private(set) var savedDraftID: String?
     private(set) var savingDraft = false
+    /// 이 Mac 사본을 메인 스레드 밖에서 쓰는 중 (한 번에 하나만)
+    @ObservationIgnored private var localSaveInFlight = false
+    /// 메인 밖 저장이 나중에 끝나 더 새로운 사본을 덮지 않게 순서를 지킨다
+    @ObservationIgnored private let sequencer = LocalSaveSequencer()
     private(set) var lastDraftSave: Date?
     /// 마지막으로 저장한(또는 처음 연) 내용. 지금 내용과 다르면 저장할 것이 있다.
     @ObservationIgnored private var savedFingerprint = ""
@@ -241,7 +245,7 @@ final class ComposeModel {
     func input(app: AppModel) -> ComposeSender.Input {
         ComposeSender.Input(
             from: MailAddress(name: account(app)?.auth.displayName, address: account(app)?.email ?? app.auth.email ?? ""),
-            to: to, cc: cc, bcc: bcc, subject: subject, bodyHTML: editor.html,
+            to: to, cc: cc, bcc: bcc, subject: subject, bodyHTML: editor.html, font: .current,
             files: files,
             extraAttachments: forwarded.compactMap { a in
                 a.data.map { OutgoingAttachment(filename: a.name, mimeType: a.contentType ?? "application/octet-stream", data: $0) }
@@ -278,7 +282,7 @@ final class ComposeModel {
     /// 보낸 뒤: 받는 사람을 주소록에 남기고, 임시 보관함의 초안은 지운다 (실패해도 보낸 것은 그대로다).
     private func afterSending(app: AppModel) async {
         finished = true
-        PendingDrafts.remove(draft.id)
+        removeLocalCopy()
         savedOnlyOnMac = false
         let sentTo = [to, cc, bcc].flatMap { AddressParser.parse($0).valid }
         app.addressBook.noteSent(sentTo, me: account(app)?.email)
@@ -392,33 +396,89 @@ final class ComposeModel {
     /// 이 Mac에 저장한 뒤로 바뀐 것이 있는지 (S-072)
     var hasUnsavedLocalChanges: Bool { didSetUp && !finished && fingerprint != localFingerprint }
 
+    /// 이 Mac 사본을 지운다. 메인 밖에서 쓰는 중인 저장이 나중에 끝나도 사본이 되살아나지 않게 먼저 무효로 한다.
+    private func removeLocalCopy() {
+        sequencer.invalidate()
+        PendingDrafts.remove(draft.id)
+    }
+
     /// 쓰는 내용을 이 Mac에 저장한다 (S-072). 인터넷과 상관없이 바로 끝난다. 바뀐 것이 없으면 아무것도 하지 않는다.
     /// 서버에 저장되면 지우고, 남아 있으면 연결될 때 `AppModel.uploadPendingDrafts`가 올린다.
+    /// 메인 스레드에서 끝까지 한다: 창을 닫거나 앱을 끝낼 때만 쓴다. 쓰는 중에는 `saveLocallyOffMain`.
     @discardableResult
     func saveLocally(app: AppModel, force: Bool = false) -> Bool {
         guard didSetUp, !finished, !sending else { return true }
         guard force || hasUnsavedLocalChanges else { return true }
         // 서버에 저장한 그대로로 돌아왔으면 이 Mac 사본은 필요 없다
         if !force, fingerprint == savedFingerprint, !savedOnlyOnMac {
-            PendingDrafts.remove(draft.id)
+            removeLocalCopy()
             localFingerprint = fingerprint
             return true
         }
         let snapshot = fingerprint
         guard let plan = try? ComposeSender.prepare(input(app: app), options: .off, forDraft: true,
                                                     requestLimit: requestLimit(app)) else { return false }
+        let pending = pendingDraft(app: app, plan: plan)
+        let generation = sequencer.begin()
+        let file = PendingDrafts.fileURL(draft.id)
+        let saved = sequencer.writeIfCurrent(generation) { PendingDrafts.write(pending, to: file) }
+        if saved { localFingerprint = snapshot }
+        return saved
+    }
+
+    /// 쓰는 동안의 자동 저장: 첨부 파일 읽기, 본문 그림 해석, MIME 만들기, 사본 파일 쓰기를 메인 스레드 밖에서 한다.
+    /// 메인에서 하면 계속 치는 도중 이 일이 돌 때마다 입력이 늦게 보였다 (큰 그림이 있으면 수백 ms).
+    @discardableResult
+    func saveLocallyOffMain(app: AppModel, force: Bool = false) async -> Bool {
+        guard didSetUp, !finished, !sending, !localSaveInFlight else { return true }
+        guard force || hasUnsavedLocalChanges else { return true }
+        if !force, fingerprint == savedFingerprint, !savedOnlyOnMac {
+            removeLocalCopy()
+            localFingerprint = fingerprint
+            return true
+        }
+        localSaveInFlight = true
+        defer { localSaveInFlight = false }
+        let snapshot = fingerprint
+        let input = input(app: app)
+        let limit = requestLimit(app)
+        let base = pendingDraft(app: app, plan: nil)
+        let file = PendingDrafts.fileURL(draft.id)
+        let generation = sequencer.begin()
+        let sequencer = self.sequencer
+        let saved = await Task.detached(priority: .utility) { () -> Bool in
+            guard let plan = try? ComposeSender.prepare(input, options: .off, forDraft: true, requestLimit: limit) else { return false }
+            var pending = base
+            pending.mime = plan.mime
+            pending.uploads = plan.uploads.map {
+                .init(filename: $0.filename, mimeType: $0.mimeType, data: $0.data, contentID: $0.contentID)
+            }
+            pending.savedAt = Date()
+            return sequencer.writeIfCurrent(generation) { PendingDrafts.write(pending, to: file) }
+        }.value
+        if saved { localFingerprint = snapshot }
+        return saved
+    }
+
+    /// 이 Mac 사본의 내용. `plan`이 없으면 MIME 없이 (메인 밖에서 채운다).
+    private func pendingDraft(app: AppModel, plan: GraphMailPlan?) -> PendingDraft {
         let p = preview
-        let saved = PendingDrafts.save(PendingDraft(
+        return PendingDraft(
             id: draft.id, accountID: account(app)?.id, replacing: savedDraftID, subject: p.subject, to: p.to, cc: p.cc,
-            bodyHTML: p.bodyHTML, mime: plan.mime,
-            uploads: plan.uploads.map { .init(filename: $0.filename, mimeType: $0.mimeType, data: $0.data, contentID: $0.contentID) },
+            bodyHTML: p.bodyHTML, mime: plan?.mime ?? Data(),
+            uploads: (plan?.uploads ?? []).map { .init(filename: $0.filename, mimeType: $0.mimeType, data: $0.data, contentID: $0.contentID) },
             savedAt: Date(), toText: to, ccText: cc, bccText: bcc, replyTo: replyTo, importance: importance,
             inReplyTo: draft.inReplyTo, references: draft.references, files: files.map(\.path),
             forwarded: forwarded.compactMap { a in
                 a.data.map { .init(filename: a.name, mimeType: a.contentType ?? "application/octet-stream", data: $0) }
-            }))
-        if saved { localFingerprint = snapshot }
-        return saved
+            })
+    }
+
+    /// 무거운 준비(첨부 파일 읽기, 본문 그림 해석, MIME 만들기)를 메인 스레드 밖에서
+    private static func prepareOffMain(_ input: ComposeSender.Input, limit: Int) async throws -> GraphMailPlan {
+        try await Task.detached(priority: .utility) {
+            try ComposeSender.prepare(input, options: .off, forDraft: true, requestLimit: limit)
+        }.value
     }
 
     /// 임시 보관함에 저장한다. 바뀐 것이 없으면 그냥 true. 실패하면 false와 `error`.
@@ -428,12 +488,14 @@ final class ComposeModel {
         guard didSetUp, !finished, !savingDraft, !sending else { return true }
         guard force || hasUnsavedChanges || savedOnlyOnMac else { return true }
         let snapshot = fingerprint
-        saveLocally(app: app, force: true)
         savingDraft = true
         defer { savingDraft = false }
+        // 이 Mac에 먼저 저장한다 (오프라인이어도 남게). 메인 스레드 밖에서.
+        await saveLocallyOffMain(app: app, force: true)
+        guard !finished else { return true }
         let draftInput = input(app: app)
         do {
-            let plan = try ComposeSender.prepare(draftInput, options: .off, forDraft: true, requestLimit: requestLimit(app))
+            let plan = try await Self.prepareOffMain(draftInput, limit: requestLimit(app))
             let newID = try await service(app).saveDraft(plan.mime, preview: preview, replacing: savedDraftID)
             savedDraftID = newID
             if !plan.uploads.isEmpty { try await upload(plan.uploads, to: newID, app: app) }
@@ -441,7 +503,7 @@ final class ComposeModel {
             lastDraftSave = Date()
             savedOnlyOnMac = false
             // 저장하는 사이 더 쓴 것이 없으면 이 Mac 사본은 지운다 (더 썼으면 다음 저장 때까지 남긴다)
-            if fingerprint == snapshot { PendingDrafts.remove(draft.id) }
+            if fingerprint == snapshot { removeLocalCopy() }
             await app.draftsChanged()
             return true
         } catch where OfflineError.isOffline(error) {
@@ -480,8 +542,10 @@ final class ComposeModel {
             return
         }
         finished = true
+        // 메인 밖에서 쓰는 중인 저장이 나중에 끝나 버리려던 고친 내용을 사본에 쓰지 못하게 한다
+        sequencer.invalidate()
         // 이 Mac에만 있던 초안은 그 사본이 초안 자체라 남긴다
-        if !openedFromMac { PendingDrafts.remove(draft.id) }
+        if !openedFromMac { removeLocalCopy() }
     }
 
     func finishDiscardChanges(app: AppModel) async {
@@ -504,7 +568,7 @@ final class ComposeModel {
     /// 이 메일을 버린다: 바로 끝나는 부분. 이 Mac의 사본을 지우고, 창을 닫아도 다시 저장하지 않게 한다.
     func beginDiscard() {
         finished = true
-        PendingDrafts.remove(draft.id)
+        removeLocalCopy()
         savedOnlyOnMac = false
     }
 
@@ -513,7 +577,7 @@ final class ComposeModel {
     func finishDiscard(app: AppModel) async {
         await waitForSave()
         // 기다리는 사이 저장이 끝나며 이 Mac 사본이 다시 생겼을 수 있다
-        PendingDrafts.remove(draft.id)
+        removeLocalCopy()
         savedOnlyOnMac = false
         if let id = savedDraftID {
             try? await service(app).deleteMessage(id: id)
@@ -591,5 +655,36 @@ final class ComposeModel {
     var hasLargeAttachments: Bool {
         let fileSizes = files.compactMap { (try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? nil }
         return (fileSizes + forwarded.compactMap(\.size)).contains { $0 >= 2 * 1024 * 1024 }
+    }
+}
+
+
+/// 이 Mac 사본을 메인 밖에서 쓰는 저장들의 순서를 지킨다: 먼저 시작한 저장이 나중에 끝나도
+/// 더 새로운 사본(창을 닫을 때 바로 쓴 것)이나 지운 사본을 되살리지 않게, 쓰는 순간에 아직 최신인지 확인한다.
+nonisolated final class LocalSaveSequencer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var generation = 0
+
+    /// 새 저장을 시작한다. 이전에 시작한 저장은 더 쓰지 못한다.
+    func begin() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        generation += 1
+        return generation
+    }
+
+    /// 진행 중인 저장을 모두 무효로 한다 (사본을 지울 때)
+    func invalidate() {
+        lock.lock()
+        generation += 1
+        lock.unlock()
+    }
+
+    /// 아직 최신이면 `write`를 하고 그 결과를, 아니면 false를 돌려준다. 쓰는 동안 다른 저장·삭제는 기다린다.
+    func writeIfCurrent(_ generation: Int, _ write: () -> Bool) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard generation == self.generation else { return false }
+        return write()
     }
 }

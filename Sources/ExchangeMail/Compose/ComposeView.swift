@@ -166,7 +166,7 @@ struct ComposeView: View {
                 let decision = pacer.decide(now: Date(), fingerprint: compose.fingerprint,
                                             localDirty: compose.hasUnsavedLocalChanges, serverDirty: serverDirty,
                                             serverEnabled: compose.autosavesToServer)
-                if decision.local { compose.saveLocally(app: model) }
+                if decision.local { await compose.saveLocallyOffMain(app: model) }
                 if decision.server {
                     let ok = await compose.saveDraft(app: model)
                     pacer.serverSaveFinished(now: Date(), succeeded: ok)

@@ -261,7 +261,7 @@ enum SelfTest {
                 try? Data("pdf".utf8).write(to: nfdFile)
                 let input = ComposeSender.Input(from: MailAddress(name: "데모 사용자", address: DemoMailService.myAddress),
                                                 to: reply.to, cc: reply.cc, bcc: "", subject: reply.subject,
-                                                bodyHTML: body, files: [nfdFile], extraAttachments: [],
+                                                bodyHTML: body, font: .current, files: [nfdFile], extraAttachments: [],
                                                 draft: reply, fixEnabled: true)
                 do {
                     let mime = try ComposeSender.build(input, options: FixOptions())
@@ -276,7 +276,7 @@ enum SelfTest {
                     check("S-006 보내면 서비스에 MIME이 전달된다", demo.sent.count == sentBefore + 1)
 
                     let off = try ComposeSender.build(ComposeSender.Input(
-                        from: input.from, to: input.to, cc: "", bcc: "", subject: "x", bodyHTML: "<div>\(photo)</div>",
+                        from: input.from, to: input.to, cc: "", bcc: "", subject: "x", bodyHTML: "<div>\(photo)</div>", font: .current,
                         files: [], extraAttachments: [], draft: ComposeDraft(), fixEnabled: false), options: FixOptions())
                     let offText = String(decoding: off, as: UTF8.self)
                     check("S-008 보정을 끄면 본문 그림은 인라인", offText.contains("multipart/related") && !offText.contains("Content-Disposition: attachment"))
@@ -285,7 +285,7 @@ enum SelfTest {
                 }
                 do {
                     _ = try ComposeSender.build(ComposeSender.Input(
-                        from: input.from, to: "잘못된 주소", cc: "", bcc: "", subject: "x", bodyHTML: "x",
+                        from: input.from, to: "잘못된 주소", cc: "", bcc: "", subject: "x", bodyHTML: "x", font: .current,
                         files: [], extraAttachments: [], draft: ComposeDraft(), fixEnabled: true), options: FixOptions())
                     check("S-006 잘못된 주소는 보내기 전에 막는다", false)
                 } catch {
@@ -450,6 +450,24 @@ enum SelfTest {
             check("S-083 쓰던 창은 닫을 때 묻는다", typed.needsCloseConfirmation)
             await typed.saveDraft(app: model)   // 30초 자동 저장이 이미 됐다고 친다
             check("S-083 자동 저장된 새 메시지도 묻는다", typed.needsCloseConfirmation)
+            // 자동 저장은 메인 스레드 밖에서: 저장되고, 순서가 뒤바뀌어도 오래된 저장이 새 사본을 덮지 않는다
+            let offMain = ComposeModel(draft: ComposeDraft())
+            await offMain.setUp(app: model, fixDefault: true)
+            offMain.subject = "메인 밖 저장"
+            let offMainSaved = await offMain.saveLocallyOffMain(app: model)
+            check("성능: 쓰는 중 자동 저장은 메인 스레드 밖에서 이 Mac에 저장한다",
+                  offMainSaved && PendingDrafts.load(offMain.draft.id)?.subject == "메인 밖 저장" && !offMain.hasUnsavedLocalChanges)
+            offMain.beginDiscard()
+            check("버리면 이 Mac 사본도 바로 지운다", PendingDrafts.load(offMain.draft.id) == nil)
+            let seq = LocalSaveSequencer()
+            let first = seq.begin()
+            let second = seq.begin()
+            check("성능: 먼저 시작한 저장은 나중 저장이 시작되면 쓰지 못한다",
+                  !seq.writeIfCurrent(first) { true } && seq.writeIfCurrent(second) { true })
+            let beforeRemove = seq.begin()
+            seq.invalidate()
+            check("성능: 사본을 지운 뒤에는 진행 중이던 저장이 쓰지 못한다", !seq.writeIfCurrent(beforeRemove) { true })
+
             // 창을 먼저 닫을 수 있게, 버리기의 바로 끝나는 부분은 서버를 기다리지 않는다
             let quickStart = Date()
             typed.beginDiscardChanges()

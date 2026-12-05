@@ -70,12 +70,12 @@ enum Prefs {
 }
 
 /// 설정 > 서체 및 색상 > 메시지 서체. 메일 읽기, 작성 창 편집기, 보내는 메일 본문의 기본 서체가 모두 이것이다.
-struct MessageFont: Equatable {
+nonisolated struct MessageFont: Equatable, Sendable {
     /// 빈 문자열이면 시스템 서체
     var family = ""
     var size = 14
 
-    static var current: MessageFont {
+    @MainActor static var current: MessageFont {
         let size = Prefs.int(Prefs.bodyFontSize, 14)
         return MessageFont(family: Prefs.string(Prefs.bodyFontFamily, ""), size: (9...72).contains(size) ? size : 14)
     }

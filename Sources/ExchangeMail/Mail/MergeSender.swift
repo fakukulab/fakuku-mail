@@ -85,7 +85,7 @@ final class MergeSender {
         let to = AddressParser.format([MailAddress(name: member.name.isEmpty ? nil : member.name, address: member.email)])
         let input = ComposeSender.Input(
             from: MailAddress(name: app.auth.displayName, address: me),
-            to: to, cc: "", bcc: "", subject: rendered.subject, bodyHTML: rendered.html,
+            to: to, cc: "", bcc: "", subject: rendered.subject, bodyHTML: rendered.html, font: .current,
             files: [], extraAttachments: [], draft: ComposeDraft(),
             fixEnabled: UserDefaults.standard.object(forKey: "fixEnabled") as? Bool ?? true,
             importance: options.importance, replyTo: "",

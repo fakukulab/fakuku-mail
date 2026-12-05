@@ -4,8 +4,8 @@ import Foundation
 /// 이 Mac에 먼저 저장한 초안 (S-072). 인터넷이 없어도 쓰는 내용을 잃지 않게 작성 창이 몇 초마다 여기에 저장하고,
 /// 서버의 임시 보관함에 올리면 지운다. 연결되면(폴더를 다시 읽을 때) 남은 것을 임시 보관함에 올린다.
 /// `.../FAKUKUMail/pending-drafts/<작성 창 id>.json`. 로그아웃해도 지우지 않는다.
-struct PendingDraft: Codable, Equatable {
-    struct Upload: Codable, Equatable {
+nonisolated struct PendingDraft: Codable, Equatable, Sendable {
+    struct Upload: Codable, Equatable, Sendable {
         var filename: String
         var mimeType: String
         var data: Data
@@ -88,7 +88,7 @@ struct PendingDraft: Codable, Equatable {
 }
 
 enum PendingDrafts {
-    static let prefix = "pending:"
+    nonisolated static let prefix = "pending:"
 
     enum Problem: LocalizedError {
         case cannotMove
@@ -106,6 +106,20 @@ enum PendingDrafts {
     static var directory: URL { Store.directory.appending(path: "pending-drafts", directoryHint: .isDirectory) }
 
     private static func url(_ id: UUID) -> URL { directory.appending(path: "\(id.uuidString).json") }
+
+    /// 이 작성 창의 사본 파일 주소 (메인 스레드에서 구해 메인 밖 저장에 넘긴다)
+    static func fileURL(_ id: UUID) -> URL { url(id) }
+
+    /// 메인 스레드 밖에서 쓴다. 폴더 만들기, JSON 만들기(MIME이 base64로 커서 무겁다), 파일 쓰기.
+    nonisolated static func write(_ draft: PendingDraft, to file: URL) -> Bool {
+        do {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(draft).write(to: file, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
+    }
 
     /// 저장한다 (같은 작성 창이면 덮어쓴다). 실패하면 false.
     @discardableResult
