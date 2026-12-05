@@ -11,7 +11,9 @@ import WebKit
 @Observable
 final class RichTextController: NSObject, WKNavigationDelegate {
     /// 편집기의 지금 HTML. 프로그램이 넣은 값과 사람이 고친 값 모두.
-    private(set) var html = ""
+    /// 관찰하지 않는다 (아무 화면도 읽지 않는다): 관찰하면 글자를 칠 때마다 바뀐 값을 이전 값과 비교하는데,
+    /// 수 MB 본문(큰 그림)에서 그 비교만 139ms가 걸려 입력이 늦어졌다 (측정: 4MB 본문, 수신 139ms → 0.01ms).
+    @ObservationIgnored private(set) var html = ""
     /// 사람이 고쳤을 때만 불린다 (서명 편집기가 저장에 쓴다).
     @ObservationIgnored var onUserEdit: ((String) -> Void)?
     /// 프로그램이 넣은 값이든 사람이 고친 값이든 HTML이 바뀔 때마다 불린다 (본문 그림 수를 다시 셀 때).

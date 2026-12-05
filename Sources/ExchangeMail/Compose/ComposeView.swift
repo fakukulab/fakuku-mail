@@ -181,7 +181,9 @@ struct ComposeView: View {
         }
         .alert(L("메시지를 임시 저장하겠습니까?"), isPresented: $askSave) {
             Button(L("저장")) {
-                Task { if await compose.saveDraft(app: model) { closer.close() } }
+                // 창을 먼저 닫는다. 이 Mac에는 이미 저장돼 있고(자동 저장, 닫을 때 바로 한 번 더),
+                // 임시 보관함에는 창이 닫히며 뒤에서 이어서 저장한다 (windowClosed). 서버를 기다리지 않는다.
+                closer.close()
             }
             Button(L("저장하지 않음"), role: .destructive) {
                 // 창을 먼저 닫는다: 서버의 초안을 지우는 일은 뒤에서 한다 (예전에는 끝나기를 기다려 창이 늦게 닫혔다)
