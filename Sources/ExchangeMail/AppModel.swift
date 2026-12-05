@@ -17,6 +17,8 @@ final class AppModel {
     /// 지금 계정의 로그인 (계정이 없으면 새 계정용 로그인). 이름·주소를 읽는 곳이 많아 예전 이름을 그대로 쓴다.
     var auth: GraphAuth { accounts.active?.auth ?? accounts.pending }
     let signatures: SignatureStore
+    /// 서명을 iCloud로 다른 기기와 맞춘다. 테스트·스냅숏·데모는 건드리지 않는다.
+    @ObservationIgnored let signatureSync: SignatureCloudSync
     let addressBook: AddressBookStore
     /// 새 메일 알림과 Dock 배지 (S-024)
     @ObservationIgnored let notifier: any MailNotifier
@@ -344,6 +346,7 @@ final class AppModel {
         let router = AccountRouter(store: accounts)
         self.router = router
         self.signatures = signatures
+        self.signatureSync = SignatureCloudSync(store: signatures, enabled: Store.isOverridden ? false : nil)
         self.service = router
         self.isDemo = isDemo
     }

@@ -18,6 +18,10 @@ version=$(tr -d '[:space:]' < "$here/VERSION")
 display="FAKUKU Mail"
 profile="${NOTARY_PROFILE:-fakuku-notary}"
 entitlements="$here/Config/FAKUKUMail.entitlements"
+# iCloud 서명 동기화: Config/FAKUKUMail.provisionprofile이 있으면 iCloud 권한으로 서명한다 (없으면 예전처럼, iCloud 없이)
+RELEASE_REQUIRES_ICLOUD=1
+source "$here/tools/icloud_signing.sh"
+$icloud_enabled && entitlements="$icloud_entitlements"
 
 identity="${DEVELOPER_ID:-}"
 if [[ -z "$identity" ]]; then

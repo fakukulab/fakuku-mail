@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- iCloud 서명 동기화를 켠 빌드(Developer ID + 강화된 런타임)의 권한. Config/FAKUKUMail.provisionprofile(Developer ID 프로파일)이 있을 때만
+     build.sh·tools/release.sh가 이 파일로 서명한다 (없으면 FAKUKUMail.entitlements로, iCloud 없이).
+     iCloud 권한은 프로파일 없이 서명하면 앱이 켜지지 않으므로 프로파일과 함께만 쓴다. 설정 방법: docs/ICLOUD.md -->
+<plist version="1.0">
+<dict>
+  <key>com.apple.application-identifier</key><string>8S2Y83DCGM.com.fakukulab.fakukumail</string>
+  <key>com.apple.developer.team-identifier</key><string>8S2Y83DCGM</string>
+  <!-- 서명 동기화: iCloud 문서 보관함 (맥·아이폰·아이패드가 같은 컨테이너를 쓴다) -->
+  <key>com.apple.developer.icloud-container-identifiers</key>
+  <array><string>iCloud.com.fakukulab.fakukumail</string></array>
+  <key>com.apple.developer.icloud-services</key>
+  <array><string>CloudDocuments</string></array>
+  <key>com.apple.developer.ubiquity-container-identifiers</key>
+  <array><string>iCloud.com.fakukulab.fakukumail</string></array>
+  <!-- 수락한 회의를 맥 캘린더에 (S-056) -->
+  <key>com.apple.security.personal-information.calendars</key><true/>
+  <!-- 메일 머리글 주소의 연락처 카드, 보낸 사람을 연락처에 -->
+  <key>com.apple.security.personal-information.addressbook</key><true/>
+</dict>
+</plist>

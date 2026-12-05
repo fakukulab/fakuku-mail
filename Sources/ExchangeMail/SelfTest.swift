@@ -1837,6 +1837,85 @@ enum SelfTest {
                 win.orderOut(nil)
             }
 
+            // 서명 iCloud 동기화: 두 기기를 한 폴더로 흉내 낸다 (진짜 iCloud는 건드리지 않는다)
+            do {
+                let root = FileManager.default.temporaryDirectory.appending(path: "FAKUKUMail-sigsync-\(UUID().uuidString)", directoryHint: .isDirectory)
+                let shared = root.appending(path: "icloud", directoryHint: .isDirectory)
+                try? FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true)
+                let macA = SignatureStore(url: root.appending(path: "a.json"))
+                let macB = SignatureStore(url: root.appending(path: "b.json"))
+                let syncA = SignatureCloudSync(store: macA, folder: shared, enabled: true)
+                let syncB = SignatureCloudSync(store: macB, folder: shared, enabled: true)
+                await syncA.start()
+                await syncB.start()
+
+                let work = macA.add(name: "회사")
+                macA.update(id: work.id, html: "<p>회사 서명</p>")
+                macA.setRule(.new, to: work.id)
+                await syncA.syncNow()
+                await syncB.syncNow()
+                check("서명 동기화: 한 기기에서 만든 서명이 다른 기기에 나타난다", macB.signature(id: work.id)?.html == "<p>회사 서명</p>")
+                check("서명 동기화: 기본 서명 규칙도 따라간다", macB.ruleSelection(.new) == work.id)
+                check("서명 동기화: 맞추고 나면 상태가 '동기화됨'이다", { if case .synced = syncB.status { true } else { false } }())
+
+                try? await Task.sleep(for: .milliseconds(30))
+                macB.update(id: work.id, html: "<p>회사 서명 (고침)</p>")
+                await syncB.syncNow()
+                await syncA.syncNow()
+                check("서명 동기화: 다른 기기에서 고친 내용이 돌아온다", macA.signature(id: work.id)?.html == "<p>회사 서명 (고침)</p>")
+
+                // 양쪽이 서로 모르게 고치면 나중에 고친 것이 남고, 두 기기가 같아진다
+                macA.update(id: work.id, html: "<p>A가 먼저</p>")
+                try? await Task.sleep(for: .milliseconds(30))
+                macB.update(id: work.id, html: "<p>B가 나중</p>")
+                await syncA.syncNow()
+                await syncB.syncNow()
+                await syncA.syncNow()
+                check("서명 동기화: 동시에 고치면 나중에 고친 것이 남고 두 기기가 같아진다",
+                      macA.signature(id: work.id)?.html == "<p>B가 나중</p>" && macB.signature(id: work.id)?.html == "<p>B가 나중</p>")
+
+                // 서로 다른 서명을 만들면 둘 다 남는다
+                let personal = macB.add(name: "개인")
+                let travel = macA.add(name: "출장")
+                await syncA.syncNow()
+                await syncB.syncNow()
+                await syncA.syncNow()
+                check("서명 동기화: 양쪽에서 만든 서명이 모두 남는다",
+                      Set(macA.signatures.map(\.id)) == Set(macB.signatures.map(\.id)) && macA.signature(id: personal.id) != nil && macB.signature(id: travel.id) != nil)
+
+                // 지우면 다른 기기에서도 지워지고 다시 살아나지 않는다
+                macA.delete(id: personal.id)
+                await syncA.syncNow()
+                await syncB.syncNow()
+                await syncA.syncNow()
+                check("서명 동기화: 지운 서명은 다른 기기에서도 지워지고 되살아나지 않는다",
+                      macB.signature(id: personal.id) == nil && macA.signature(id: personal.id) == nil)
+
+                // 이미 서명이 있는 새 기기를 켜도 기존 서명이 지워지지 않는다
+                let macC = SignatureStore(url: root.appending(path: "c.json"))
+                let mine = macC.add(name: "새 기기에만 있던 서명")
+                let syncC = SignatureCloudSync(store: macC, folder: shared, enabled: true)
+                await syncC.start()
+                check("서명 동기화: 이미 서명이 있는 기기를 켜면 합쳐진다 (내용을 잃지 않는다)",
+                      macC.signature(id: mine.id) != nil && macC.signature(id: work.id) != nil)
+                await syncA.syncNow()
+                check("서명 동기화: 새 기기의 서명이 다른 기기에도 간다", macA.signature(id: mine.id) != nil)
+
+                // 저장 파일을 다시 열어도 규칙 시각과 지운 기록이 남는다
+                let reopened = SignatureStore(url: root.appending(path: "a.json"))
+                check("서명 동기화: 지운 기록과 규칙 시각을 파일에 남긴다",
+                      reopened.deleted.contains { $0.id == personal.id } && reopened.rulesUpdatedAt > .distantPast)
+
+                // 끄면 이 기기의 서명은 그대로이고 더는 맞추지 않는다
+                await syncC.setEnabled(false)
+                macC.update(id: mine.id, html: "<p>끈 뒤에 고침</p>")
+                try? await Task.sleep(for: .milliseconds(1800))
+                await syncA.syncNow()
+                check("서명 동기화: 끄면 더는 다른 기기로 보내지 않는다", macA.signature(id: mine.id)?.html != "<p>끈 뒤에 고침</p>")
+                UserDefaults.standard.removeObject(forKey: SignatureCloudSync.enabledKey)
+                try? FileManager.default.removeItem(at: root)
+            }
+
             // 다른 기기가 옮기거나 지운 메일(404): 오류 창 없이 목록에서 빼고 알린다
             model.selectedFolderID = "inbox"
             try? await Task.sleep(for: .seconds(0.5))

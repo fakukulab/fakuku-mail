@@ -118,8 +118,17 @@ cp -R "$here/Localization/"*.lproj "$app/Contents/Resources/"
 xattr -cr "$app"
 # 자동 업데이트(Sparkle): 프레임워크를 앱 안에 넣고 안쪽부터 서명한다 (1.0.2)
 "$here/tools/embed_sparkle.sh" "$app" "$identity" "$bin_dir"
-codesign --force --sign "$identity" "$app" 2>&1 | grep -v "replacing existing signature" || true
-echo "installed $app (signed: ${identity})"
+# iCloud 서명 동기화: Developer ID 프로파일이 있으면 앱에 넣고 iCloud 권한으로 서명한다 (tools/icloud_signing.sh)
+source "$here/tools/icloud_signing.sh"
+if $icloud_enabled && [[ "$identity" == "Developer ID Application:"* ]]; then
+  cp -X "$icloud_profile" "$app/Contents/embedded.provisionprofile"
+  codesign --force --sign "$identity" --entitlements "$icloud_entitlements" "$app" 2>&1 | grep -v "replacing existing signature" || true
+  echo "installed $app (signed: ${identity}, iCloud 켬)"
+else
+  rm -f "$app/Contents/embedded.provisionprofile"
+  codesign --force --sign "$identity" "$app" 2>&1 | grep -v "replacing existing signature" || true
+  echo "installed $app (signed: ${identity})"
+fi
 
 if [[ " $* " == *" --open "* ]]; then
   osascript -e "quit app \"$display\"" 2>/dev/null || true

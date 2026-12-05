@@ -3,18 +3,23 @@ import Foundation
 import Observation
 
 /// 서명 여러 개와 상황별 기본 규칙. `<Store.directory>/signatures.json`에 바로 저장한다.
+/// iCloud 동기화(`SignatureCloudSync`)를 위해 규칙을 고친 시각과 지운 서명의 기록도 함께 저장한다.
 @Observable
 final class SignatureStore {
     var signatures: [Signature] = [] { didSet { save() } }
-    var rules = SignatureRules() { didSet { save() } }
+    var rules = SignatureRules() {
+        didSet {
+            if !loading { rulesUpdatedAt = Date() }
+            save()
+        }
+    }
 
     @ObservationIgnored private let url: URL
     @ObservationIgnored private var loading = false
-
-    private struct Payload: Codable {
-        var signatures: [Signature]
-        var rules: SignatureRules
-    }
+    @ObservationIgnored private(set) var rulesUpdatedAt = Date.distantPast
+    @ObservationIgnored private(set) var deleted: [DeletedSignature] = []
+    /// 사람이 서명이나 규칙을 바꿀 때마다 불린다 (iCloud 동기화가 받는다). 동기화가 값을 넣을 때는 부르지 않는다.
+    @ObservationIgnored var onLocalChange: (() -> Void)?
 
     init(url: URL) {
         self.url = url
@@ -23,18 +28,46 @@ final class SignatureStore {
 
     func load() {
         guard let data = try? Data(contentsOf: url),
-              let payload = try? JSONDecoder().decode(Payload.self, from: data) else { return }
+              let state = try? JSONDecoder().decode(SignatureSyncState.self, from: data) else { return }
         loading = true
-        signatures = payload.signatures
-        rules = payload.rules
+        signatures = state.signatures
+        rules = state.rules
+        rulesUpdatedAt = state.rulesUpdatedAt
+        deleted = state.deleted
+        // 규칙을 고친 시각이 없는 예전 파일: 파일을 마지막으로 쓴 때로 본다 (기기마다 시각이 달라야 어느 쪽이 새것인지 정할 수 있다)
+        if rulesUpdatedAt == .distantPast, rules != SignatureRules(),
+           let modified = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date {
+            rulesUpdatedAt = modified
+        }
         loading = false
+    }
+
+    /// 동기화할 때 넘기는 지금 상태
+    var syncState: SignatureSyncState {
+        SignatureSyncState(signatures: signatures, rules: rules, rulesUpdatedAt: rulesUpdatedAt, deleted: deleted)
+    }
+
+    /// 동기화가 합친 결과를 넣는다. 사람이 바꾼 것으로 치지 않는다 (규칙 시각을 바꾸지 않고, 동기화를 다시 부르지 않는다).
+    func apply(_ state: SignatureSyncState) {
+        loading = true
+        if signatures != state.signatures { signatures = state.signatures }
+        if rules != state.rules { rules = state.rules }
+        rulesUpdatedAt = state.rulesUpdatedAt
+        deleted = state.deleted
+        loading = false
+        write()
     }
 
     private func save() {
         guard !loading else { return }
+        write()
+        onLocalChange?()
+    }
+
+    private func write() {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(Payload(signatures: signatures, rules: rules)) else { return }
+        guard let data = try? encoder.encode(syncState) else { return }
         try? data.write(to: url, options: .atomic)
     }
 
@@ -65,6 +98,8 @@ final class SignatureStore {
     }
 
     func delete(id: UUID) {
+        deleted.removeAll { $0.id == id }
+        deleted.append(DeletedSignature(id: id))   // 다른 기기에서도 지워지도록 기록한다
         signatures.removeAll { $0.id == id }
         rules.forget(id)
     }

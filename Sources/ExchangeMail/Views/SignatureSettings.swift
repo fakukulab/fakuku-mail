@@ -23,6 +23,12 @@ struct SignatureSettings: View {
             editorPane
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
+        .safeAreaInset(edge: .bottom, spacing: Space.md) {
+            VStack(alignment: .leading, spacing: Space.md) {
+                Divider()
+                syncRow
+            }
+        }
         .onAppear {
             if selection == nil { selection = store.signatures.first?.id }
             editor.onUserEdit = { html in
@@ -40,6 +46,35 @@ struct SignatureSettings: View {
             } else {
                 load(force: true)
             }
+        }
+    }
+
+    /// 아래: iCloud 동기화 켜기와 상태. 같은 Apple 계정의 다른 기기에도 같은 서명이 보인다.
+    private var syncRow: some View {
+        let sync = model.signatureSync
+        return HStack(spacing: Space.md) {
+            Toggle(L("iCloud로 다른 기기와 동기화"), isOn: Binding(
+                get: { sync.isEnabled },
+                set: { on in Task { await sync.setEnabled(on) } }))
+                .help(L("같은 Apple 계정을 쓰는 맥, 아이폰, 아이패드에서 서명과 기본 서명이 같아집니다."))
+            Text(syncStatusText(sync.status))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer()
+            Button(L("지금 동기화")) { Task { await sync.syncNow() } }
+                .controlSize(.small)
+                .disabled(!sync.isEnabled || sync.status == .unavailable || sync.status == .syncing)
+        }
+    }
+
+    private func syncStatusText(_ status: SignatureCloudSync.Status) -> String {
+        switch status {
+        case .off: ""
+        case .unavailable: L("iCloud를 쓸 수 없습니다. 시스템 설정에서 iCloud에 로그인하고 iCloud Drive를 켜 주세요.")
+        case .syncing: L("동기화하는 중…")
+        case .synced(let date): L("마지막 동기화 \(date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: AppLanguage.locale)))")
+        case .failed(let message): message
         }
     }
 

@@ -34,6 +34,8 @@ struct ContentView: View {
             SelfTest.runIfRequested(model: model)
             Snapshot.runIfRequested(model: model, openSettings: openSettings, openWindow: openWindow)
         }
+        // 서명을 iCloud로 다른 기기와 맞춘다 (설정 > 서명). 켜 둔 경우만, 테스트·스냅숏은 건드리지 않는다.
+        .task { await model.signatureSync.start() }
         .task(id: model.isSignedIn) { await model.reloadAll() }
         .task(id: "\(model.isSignedIn)-\(refreshMinutes)") { await autoRefresh() }
         .task(id: model.isSignedIn) {

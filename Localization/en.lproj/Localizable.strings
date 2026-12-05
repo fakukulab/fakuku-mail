@@ -1281,3 +1281,10 @@
 "답장함" = "Replied";
 "전체 답장함" = "Replied to all";
 "전달함" = "Forwarded";
+"iCloud에서 서명 파일을 읽지 못했습니다." = "Couldn’t read the signature file from iCloud.";
+"iCloud에 서명을 저장하지 못했습니다." = "Couldn’t save the signatures to iCloud.";
+"iCloud로 다른 기기와 동기화" = "Sync with other devices using iCloud";
+"같은 Apple 계정을 쓰는 맥, 아이폰, 아이패드에서 서명과 기본 서명이 같아집니다." = "Signatures and default signatures stay the same on Macs, iPhones, and iPads that use the same Apple Account.";
+"지금 동기화" = "Sync Now";
+"iCloud를 쓸 수 없습니다. 시스템 설정에서 iCloud에 로그인하고 iCloud Drive를 켜 주세요." = "iCloud isn’t available. Sign in to iCloud and turn on iCloud Drive in System Settings.";
+"마지막 동기화 %@" = "Last synced %@";
