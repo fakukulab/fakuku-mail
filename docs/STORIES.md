@@ -1041,7 +1041,7 @@ As the user, 받은 메일에 답장하거나 전달하면 본문에 입력을 �
 - [ ] [manual] 한국어·영어·일본어 메일에 답장해서 입력 소스가 바뀌는지 (입력 소스를 바꾸는 것은 시스템 설정을 건드려 자동 테스트하지 않았다)
 
 ### S-097 저장한 서명이 다른 기기와 동기화된다
-Status: code done (2026-12-06), iCloud 컨테이너·프로파일 설정 전 (docs/ICLOUD.md)
+Status: code done, iCloud 컨테이너·프로파일 설정 끝 (2026-12-06), 두 기기 확인 전 (docs/ICLOUD.md)
 As the user, 한 기기에서 만들거나 고친 서명이 같은 Apple 계정의 다른 맥·아이폰·아이패드에도 보인다.
 - [x] iCloud 문서 보관함의 `signatures.json` 한 파일에 서명, 기본 서명 규칙, 지운 서명 기록을 둔다 (`SignatureCloudSync`)
 - [x] 합치기 규칙 (`SignatureSync.merge`): 나중에 고친 것, 양쪽에서 만든 것은 모두, 지움 전파·되살림, 규칙은 새것, 기기끼리 되풀이하지 않는 차례
@@ -1049,8 +1049,8 @@ As the user, 한 기기에서 만들거나 고친 서명이 같은 Apple 계정�
 - [x] 설정 > 서명 > "iCloud로 다른 기기와 동기화" (기본 켬), 상태, 지금 동기화
 - [x] 프로파일이 없거나 iCloud를 쓸 수 없으면 아무 일도 없이 "사용할 수 없음". 프로파일이 틀리면 개발 빌드는 iCloud 없이, 배포는 멈춘다 (`tools/check_profile.py`, `tools/icloud_signing.sh`)
 - [x] [unit] 합치기 9가지 [selftest] 두 기기를 한 폴더로 흉내: 만들기·고치기·동시 수정·지우기·새 기기·끄기
-- [ ] [setup] iCloud 컨테이너와 맥용 Developer ID 프로파일 만들기 → 켠 빌드에서 `codesign`에 iCloud 권한이 보이는지
-- [ ] [manual] 실제 두 기기에서 서명이 오가는지 (iCloud는 자동 테스트하지 않았다)
+- [x] [setup] iCloud 컨테이너, 두 앱 ID의 iCloud, 맥용 Developer ID 프로파일 (`tools/make_icloud_profile.sh`). 켠 빌드의 `codesign`에 iCloud 권한이 들어가고, 컨테이너에 쓰기·읽기·지우기와 iCloud 서버 업로드(4초)가 되며, 배포 서명본이 공증을 통과한다
+- [ ] [manual] 실제 두 기기에서 서명이 오가는지 (iCloud는 자동 테스트하지 않았다). iOS 앱은 다음 빌드부터 들어간다
 
 ## 배포
 - 2026-11-05 **1.0.0** 공개: Developer ID 서명·Apple 공증 DMG, https://github.com/fakukulab/fakuku-mail/releases/tag/v1.0.0

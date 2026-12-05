@@ -14,6 +14,8 @@
   <array><string>CloudDocuments</string></array>
   <key>com.apple.developer.ubiquity-container-identifiers</key>
   <array><string>iCloud.com.fakukulab.fakukumail</string></array>
+  <!-- Xcode가 Developer ID로 내보낼 때 넣는 값과 같다 (프로파일에 들어 있다) -->
+  <key>com.apple.developer.icloud-container-environment</key><string>Production</string>
   <!-- 수락한 회의를 맥 캘린더에 (S-056) -->
   <key>com.apple.security.personal-information.calendars</key><true/>
   <!-- 메일 머리글 주소의 연락처 카드, 보낸 사람을 연락처에 -->

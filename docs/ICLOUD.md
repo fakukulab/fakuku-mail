@@ -19,13 +19,16 @@
 
 iCloud 권한은 프로비저닝 프로파일과 함께여야 한다. 프로파일 없이 iCloud 권한으로 서명하면 앱이 켜지지 않는다.
 
-1. **개발자 계정**(팀 8S2Y83DCGM)에 iCloud 컨테이너 `iCloud.com.fakukulab.fakukumail`을 만들고, 앱 ID `com.fakukulab.fakukumail`(맥)과 `com.fakukulab.fakukumail.ios`(iOS)에 iCloud(문서)를 켠다.
-2. 맥용 **Developer ID 프로파일**을 받아 `Config/FAKUKUMail.provisionprofile`로 둔다.
-3. `tools/check_profile.py Config/FAKUKUMail.provisionprofile`가 아무 말 없이 끝나면 맞다.
-4. 그 뒤 `./build.sh`와 `tools/release.sh`가 자동으로 프로파일을 앱에 넣고 `Config/FAKUKUMail-iCloud.entitlements`로 서명한다 (`tools/icloud_signing.sh`).
-   - 프로파일 파일이 없으면 예전처럼 iCloud 없이 서명한다. 서명 동기화만 꺼진 채로 나간다.
-   - 프로파일이 있는데 틀리면(만료, 앱 ID·컨테이너 불일치) 개발 빌드는 경고하고 iCloud 없이, 배포는 멈춘다.
-5. 프로파일은 만료되면 다시 받아야 한다 (`check_profile.py`가 만료도 확인한다).
+**설정은 2026-12-06에 끝났다** (이 Mac에서 `tools/make_icloud_profile.sh`):
+- 개발자 계정(팀 8S2Y83DCGM)에 iCloud 컨테이너 `iCloud.com.fakukulab.fakukumail`이 만들어졌고, 앱 ID `com.fakukulab.fakukumail`(맥)과 `com.fakukulab.fakukumail.ios`(iOS)에 iCloud(문서)가 켜졌다.
+- 맥용 Developer ID 프로파일 "Mac Team Direct Provisioning Profile: com.fakukulab.fakukumail"이 `Config/FAKUKUMail.provisionprofile`에 있다 (2044-11-30까지 유효).
+- 이 파일은 공개 저장소에 올리지 않는다 (`.gitignore`). 다른 Mac에서 빌드하려면 그 Mac에서 `tools/make_icloud_profile.sh`를 돌려 다시 받는다 (Xcode에 개발자 계정이 로그인돼 있어야 한다).
+
+`./build.sh`와 `tools/release.sh`는 프로파일을 앱에 넣고 `Config/FAKUKUMail-iCloud.entitlements`로 서명한다 (`tools/icloud_signing.sh`):
+- 프로파일 파일이 없으면 예전처럼 iCloud 없이 서명한다. 서명 동기화만 꺼진 채로 나간다.
+- 프로파일이 있는데 틀리면(만료, 앱 ID·컨테이너 불일치) 개발 빌드는 경고하고 iCloud 없이, 배포는 멈춘다 (`tools/check_profile.py`).
+
+확인한 것 (2026-12-06): 이 프로파일로 서명한 앱이 iCloud 컨테이너를 열고 파일을 쓰고 읽고 지웠고, 쓴 파일이 4초 만에 iCloud 서버에 올라갔다. 배포 서명(강화된 런타임 + iCloud 권한 + 프로파일)한 앱이 공증을 통과했고(Accepted) Gatekeeper가 "Notarized Developer ID"로 받아들이며 실행된다.
 
 ## 확인
 

@@ -1,0 +1,25 @@
+name: FAKUKUSigning
+options:
+  deploymentTarget:
+    macOS: '26.0'
+targets:
+  FAKUKUSigning:
+    type: application
+    platform: macOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.fakukulab.fakukumail
+        PRODUCT_NAME: FAKUKUSigning
+        DEVELOPMENT_TEAM: 8S2Y83DCGM
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_HARDENED_RUNTIME: YES
+        GENERATE_INFOPLIST_FILE: YES
+        MARKETING_VERSION: '1.0'
+        CURRENT_PROJECT_VERSION: '1'
+    entitlements:
+      path: FAKUKUSigning.entitlements
+      properties:
+        com.apple.developer.icloud-container-identifiers: [iCloud.com.fakukulab.fakukumail]
+        com.apple.developer.icloud-services: [CloudDocuments]
+        com.apple.developer.ubiquity-container-identifiers: [iCloud.com.fakukulab.fakukumail]

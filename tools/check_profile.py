@@ -25,7 +25,7 @@ profile = plistlib.loads(decoded.stdout)
 entitlements = profile.get("Entitlements", {})
 
 expires = profile.get("ExpirationDate")
-if expires and expires.replace(tzinfo=None) < datetime.datetime.utcnow():
+if expires and expires.replace(tzinfo=None) < datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None):
     fail(f"만료됐습니다 ({expires:%Y-%m-%d}). developer.apple.com에서 다시 받으세요")
 if entitlements.get("com.apple.application-identifier") != APP_ID:
     fail(f"앱 ID가 {APP_ID}가 아닙니다: {entitlements.get('com.apple.application-identifier')}")
