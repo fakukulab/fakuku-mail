@@ -6,6 +6,22 @@
     <link>https://mail.fakukulab.com/appcast.xml</link>
     <language>ko</language>
     <item>
+      <title>FAKUKU Mail 1.0.15</title>
+      <pubDate>Sat, 05 Dec 2026 18:46:02 GMT</pubDate>
+      <sparkle:version>202612060344</sparkle:version>
+      <sparkle:shortVersionString>1.0.15</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <description xml:lang="ko"><![CDATA[
+<ul><li><b>서명을 다른 기기와 iCloud로 동기화</b> — 저장한 서명과 기본 서명 설정이 같은 Apple 계정의 다른 기기에도 나타납니다. 한 기기에서 만들거나 고치거나 지운 서명이 다른 기기에 맞춰지고, 어느 쪽 내용도 잃지 않습니다. 설정 &gt; 서명 &gt; &quot;iCloud로 다른 기기와 동기화&quot;(기본 켬)에서 끄거나 &quot;지금 동기화&quot;를 누를 수 있습니다. iCloud에 로그인하고 iCloud Drive를 켜 둔 경우에 동작합니다.</li></ul>
+<p>macOS 26 이상 · [사용법](<a href="https://mail.fakukulab.com/help.html)">https://mail.fakukulab.com/help.html)</a></p>
+      ]]></description>
+      <description xml:lang="en"><![CDATA[
+<ul><li><b>Sync signatures with other devices using iCloud</b> — Your saved signatures and default-signature settings now appear on your other devices that use the same Apple Account. Signatures you create, edit, or delete on one device are matched on the others, and nothing is lost on either side. Turn it off or tap &quot;Sync Now&quot; in Settings &gt; Signatures &gt; &quot;Sync with other devices using iCloud&quot; (on by default). It works when you are signed in to iCloud and iCloud Drive is on.</li></ul>
+<p>Requires macOS 26 or later · [Help](<a href="https://mail.fakukulab.com/help-en.html)">https://mail.fakukulab.com/help-en.html)</a></p>
+      ]]></description>
+      <enclosure url="https://github.com/fakukulab/fakuku-mail/releases/download/v1.0.15/FAKUKU-Mail-1.0.15.dmg" type="application/octet-stream" sparkle:edSignature="pKyW9Yrxc4ApfI/vJ5R1Ir5HYi4l1fCleeXW6+7Y4PWTM3bau36TD52cVoPpY8Nklu7Y/dCINJ630z5WRbg6Bg==" length="7968697"/>
+    </item>
+    <item>
       <title>FAKUKU Mail 1.0.14</title>
       <pubDate>Sat, 05 Dec 2026 17:45:18 GMT</pubDate>
       <sparkle:version>202612060244</sparkle:version>
@@ -148,22 +164,6 @@
 <p>Requires macOS 26 or later. Help: <a href="https://mail.fakukulab.com/help-en.html">https://mail.fakukulab.com/help-en.html</a></p>
       ]]></description>
       <enclosure url="https://github.com/fakukulab/fakuku-mail/releases/download/v1.0.6/FAKUKU-Mail-1.0.6.dmg" type="application/octet-stream" sparkle:edSignature="UNIMY6sNywTqkFcU8zpwXkI+leYxGY+Csq71m7gvbcNEvAideqcSpc1EVicYYCQYpARX40o+3Axvj2YdL8cxDg==" length="7046494"/>
-    </item>
-    <item>
-      <title>FAKUKU Mail 1.0.5</title>
-      <pubDate>Sun, 08 Nov 2026 01:32:23 GMT</pubDate>
-      <sparkle:version>202611081031</sparkle:version>
-      <sparkle:shortVersionString>1.0.5</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description xml:lang="ko"><![CDATA[
-<ul><li><b>잠자기에서 깨운 뒤 오류 알림</b>: 맥을 잠자기에서 깨우면 iCloud·Gmail 계정에서 &quot;작업을 완료할 수 없습니다. 소켓이 연결되지 않았음&quot; 알림이 뜨던 문제를 고쳤습니다. 이제 끊긴 연결을 조용히 다시 잇고, 그래도 안 되면 알림 대신 저장된 메일을 보여 줍니다.</li></ul>
-<p>macOS 26 이상. 사용법: <a href="https://mail.fakukulab.com/help.html">https://mail.fakukulab.com/help.html</a></p>
-      ]]></description>
-      <description xml:lang="en"><![CDATA[
-<ul><li><b>Error alert after waking from sleep</b>: fixed an alert that could appear in iCloud and Gmail accounts after waking your Mac: “The operation couldn’t be completed. Socket is not connected.” FAKUKU Mail now quietly reconnects, and if that fails, shows your saved mail instead of an alert.</li></ul>
-<p>Requires macOS 26 or later. Help: <a href="https://mail.fakukulab.com/help-en.html">https://mail.fakukulab.com/help-en.html</a></p>
-      ]]></description>
-      <enclosure url="https://github.com/fakukulab/fakuku-mail/releases/download/v1.0.5/FAKUKU-Mail-1.0.5.dmg" type="application/octet-stream" sparkle:edSignature="9q4WEl7fnWxpOBPB/8od3DBuX2ggCSU9IF53VN9Kr+ag/klWt5eIBhj2tBvg5L4S2fQ3lCe1BGDqcMlxw96IAQ==" length="6966432"/>
     </item>
   </channel>
 </rss>
