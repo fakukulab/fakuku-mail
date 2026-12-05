@@ -18,6 +18,8 @@ final class RichTextController: NSObject, WKNavigationDelegate {
     @ObservationIgnored var onUserEdit: ((String) -> Void)?
     /// 프로그램이 넣은 값이든 사람이 고친 값이든 HTML이 바뀔 때마다 불린다 (본문 그림 수를 다시 셀 때).
     @ObservationIgnored var onAnyChange: (() -> Void)?
+    /// 본문 입력 칸이 초점을 받을 때 (답장·전달에서 입력 언어를 맞출 때). 클릭이든 탭 키든 프로그램이든 불린다.
+    @ObservationIgnored var onFocus: (() -> Void)?
     /// 편집기에 파일을 끌어다 놓았을 때 (S-017). 없으면 그림은 본문에 넣고 나머지는 무시한다 (서명 편집기).
     @ObservationIgnored var onFileDrop: (([URL]) -> Void)?
 
@@ -70,6 +72,7 @@ final class RichTextController: NSObject, WKNavigationDelegate {
       e.preventDefault();
       // WebKit은 탭 글자를 white-space:pre 꼬리표(Apple-tab-span)로 감싸 넣는다: 받는 쪽에서도 탭 간격으로 보인다.
       document.execCommand('insertText',false,'\t');post(true)});
+    ed.addEventListener('focus',()=>window.webkit.messageHandlers.focus.postMessage(1));
     function setHTML(h){ed.innerHTML=h;post(false)}
     function cmd(c,v){document.execCommand('styleWithCSS',false,true);document.execCommand(c,false,v);post(true)}
     function fontSize(px){
@@ -154,6 +157,7 @@ final class RichTextController: NSObject, WKNavigationDelegate {
         if let webView { return webView }
         let config = WKWebViewConfiguration()
         config.userContentController.add(ScriptProxy(self), name: "change")
+        config.userContentController.add(ScriptProxy(self), name: "focus")
         // Siri로 글쓰기 (Apple Intelligence 글쓰기 도구): 고쳐 쓰기, 교정, 요약, 말투 바꾸기를 편집기 안에서 한다.
         config.writingToolsBehavior = .complete
         let wv = WKWebView(frame: .zero, configuration: config)
@@ -371,6 +375,10 @@ private final class ScriptProxy: NSObject, WKScriptMessageHandler {
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "focus" {
+            target?.onFocus?()
+            return
+        }
         guard let body = message.body as? [String: Any], let html = body["html"] as? String else { return }
         target?.receive(html: html, user: (body["user"] as? Bool) ?? true)
     }

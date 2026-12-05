@@ -31,6 +31,9 @@ public struct ComposeDraft: Codable, Hashable, Identifiable, Sendable {
     public var bodyText: String?
     /// 답장·전달하는 원본 메일 id (Graph id). 보내면 원본에 답장함·전달함 표시를 남긴다 (S-090).
     public var originalMessageID: String?
+    /// 답장·전달하는 원본 메일의 언어 ("ko", "en" …). 작성 창에서 입력을 시작할 때 키보드 입력 소스를 이 언어로 맞춘다.
+    /// 알 수 없으면 nil. 다시 연 초안에는 넣지 않는다.
+    public var inputLanguage: String?
 
     public init(kind: ComposeKind = .new, to: String = "", subject: String = "") {
         self.kind = kind
@@ -190,6 +193,7 @@ public enum ReplyBuilder {
         d.cc = AddressParser.format(r.cc)
         d.quoteHTML = quoteHTML(for: kind, message: m, bodyHTML: bodyHTML, timeZone: timeZone)
         d.originalMessageID = m.id
+        d.inputLanguage = MailLanguage.detect(subject: m.subject, bodyHTML: bodyHTML)
         if kind == .forward {
             d.forwardAttachmentsFrom = (m.hasAttachments ?? false) ? m.id : nil
         } else if let id = m.internetMessageId, !id.isEmpty {

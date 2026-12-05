@@ -1801,6 +1801,33 @@ enum SelfTest {
             }
             model.selectedMessageID = nil
 
+            // 답장·전달: 원본 메일의 언어를 알아내 초안에 담는다 (입력 소스는 바꾸지 않는다: 시스템 설정을 건드리지 않게)
+            model.selectedFolderID = "inbox"
+            try? await Task.sleep(for: .seconds(0.5))
+            if let korean = model.messages.first(where: { m in (m.subject ?? "").unicodeScalars.contains { (0xAC00...0xD7A3).contains($0.value) } }) {
+                await open(korean.id)
+                check("입력 언어: 한국어 메일에 답장하면 초안에 ko가 담긴다", model.draft(.reply)?.inputLanguage == "ko")
+                check("입력 언어: 전달에도 담긴다", model.draft(.forward)?.inputLanguage == "ko")
+                check("입력 언어: 새 메시지에는 없다", model.draft(.new)?.inputLanguage == nil)
+                model.selectedMessageID = nil
+            }
+            check("입력 언어: 영어 입력 소스는 늘 찾을 수 있다 (조회만, 바꾸지 않는다)", InputSourceSwitcher.source(forLanguage: "en") != nil)
+            do {
+                // 본문 입력 칸이 초점을 받으면 앱에 알린다 (웹 편집기 → 앱)
+                let rich = RichTextController()
+                let web = rich.makeWebView()
+                let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+                win.contentView = web
+                win.orderBack(nil)
+                var focused = 0
+                rich.onFocus = { focused += 1 }
+                try? await Task.sleep(for: .seconds(1))
+                _ = try? await web.evaluateJavaScript("ed.focus()")
+                try? await Task.sleep(for: .milliseconds(300))
+                check("입력 언어: 본문 입력 칸이 초점을 받으면 앱이 알아챈다", focused >= 1, "횟수 \(focused)")
+                win.orderOut(nil)
+            }
+
             // 다른 기기가 옮기거나 지운 메일(404): 오류 창 없이 목록에서 빼고 알린다
             model.selectedFolderID = "inbox"
             try? await Task.sleep(for: .seconds(0.5))

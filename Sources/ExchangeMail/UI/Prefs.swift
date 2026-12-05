@@ -11,6 +11,7 @@ enum Prefs {
     static let highlightExternal = "compose.highlightExternal" // Bool, false
     static let internalDomains = "compose.internalDomains"  // String "@corp.com, @corp.co.kr"
     static let quoteOriginal = "compose.quoteOriginal"      // Bool, true
+    static let matchReplyLanguage = "compose.matchReplyLanguage" // Bool, true (답장·전달할 때 원본 메일의 언어로 입력 전환)
     // 작성 창 머리글 필드 (보기 메뉴, 작성 창의 머리글 필드 단추)
     static let fieldCc = "compose.field.cc"                 // Bool, true
     static let fieldBcc = "compose.field.bcc"               // Bool, false

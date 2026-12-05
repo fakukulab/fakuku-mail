@@ -277,6 +277,8 @@
 "작성 창에서 이 도메인 밖의 받는 사람을 주황색으로 알려 줍니다. 회사 밖으로 잘못 보내는 일을 막습니다." = "In the compose window, recipients outside this domain are shown in orange, so you don’t send outside your company by mistake.";
 "답장:" = "Replying:";
 "원본 메시지의 텍스트를 인용" = "Quote the text of the original message";
+"받은 메일의 언어로 입력 전환" = "Switch input to the language of the received message";
+"답장·전달할 때 원본 메일의 언어를 알아내, 본문에 입력을 시작하면 키보드 입력 소스를 그 언어로 바꿉니다. 시스템 설정 > 키보드에서 켜 둔 입력 소스만 쓰고, 한 번만 바꿉니다." = "When you reply or forward, the app detects the language of the original message and, when you start typing in the body, switches the keyboard input source to that language. It only uses input sources you have turned on in System Settings > Keyboard, and switches once.";
 "보내기 취소:" = "Undo send:";
 "보내기 취소" = "Undo send";
 "끔" = "Off";

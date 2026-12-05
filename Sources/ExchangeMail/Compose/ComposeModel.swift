@@ -57,6 +57,8 @@ final class ComposeModel {
     /// 본문 그림이 일반 첨부로 나가는 수 (안내 문구용). 글자를 칠 때마다 세지 않고 입력이 멈추면 뒤에서 센다.
     private(set) var bodyImages = 0
     @ObservationIgnored private var bodyImageTask: Task<Void, Never>?
+    /// 원본 메일의 언어로 입력 소스를 이미 맞췄다
+    @ObservationIgnored private var inputLanguageApplied = false
     /// 본문에 지금 들어 있는 서명. 메뉴 값이 이것과 다를 때만 본문을 바꾼다.
     @ObservationIgnored private var appliedSignatureID: UUID?
     var error: String?
@@ -114,6 +116,7 @@ final class ComposeModel {
         editor.spellcheck = Prefs.bool(Prefs.spellcheck, true)
         editor.onUserEdit = { [weak self] _ in self?.bodyRevision += 1 }
         editor.onAnyChange = { [weak self] in self?.scheduleBodyImageCount() }
+        setUpInputLanguage()
         scheduleBodyImageCount()
         appliedSignatureID = signatureID
         didSetUp = true
@@ -223,6 +226,18 @@ final class ComposeModel {
     /// 보정을 켜면 일반 첨부로 나갈 본문 그림 수 (안내 문구용).
     func movedImageCount(imagesAsAttachments: Bool) -> Int {
         fixEnabled && imagesAsAttachments ? bodyImages : 0
+    }
+
+    /// 답장·전달: 본문에 처음 입력을 시작할 때 키보드 입력 소스를 원본 메일의 언어로 맞춘다 (한 번만).
+    /// 그 뒤에 사람이 입력 소스를 바꾸면 다시 바꾸지 않는다. 테스트·스냅숏에서는 시스템 설정을 건드리지 않는다.
+    private func setUpInputLanguage() {
+        guard draft.kind != .new, draft.draftMessageID == nil, let language = draft.inputLanguage,
+              !Store.isOverridden, Prefs.bool(Prefs.matchReplyLanguage, true) else { return }
+        editor.onFocus = { [weak self] in
+            guard let self, !inputLanguageApplied else { return }
+            inputLanguageApplied = true
+            InputSourceSwitcher.select(language: language)
+        }
     }
 
     /// 입력이 0.4초 멈추면 본문 그림 수를 메인 스레드 밖에서 센다. 큰 그림이 든 본문을 글자마다 훑으면 입력이 느려졌다.

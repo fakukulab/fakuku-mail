@@ -716,6 +716,7 @@ struct ComposingSettings: View {
     @AppStorage(Prefs.highlightExternal) private var highlightExternal = false
     @AppStorage(Prefs.internalDomains) private var internalDomains = ""
     @AppStorage(Prefs.quoteOriginal) private var quoteOriginal = true
+    @AppStorage(Prefs.matchReplyLanguage) private var matchReplyLanguage = true
     @AppStorage("send.undoDelay") private var undoDelay = 10
     @AppStorage("fixEnabled") private var fixEnabled = true
     @AppStorage("fixImagesAsAttachments") private var images = true
@@ -753,7 +754,11 @@ struct ComposingSettings: View {
                 }
             }
             LabeledContent(L("답장:")) {
-                Toggle(L("원본 메시지의 텍스트를 인용"), isOn: $quoteOriginal)
+                VStack(alignment: .leading, spacing: Space.sm) {
+                    Toggle(L("원본 메시지의 텍스트를 인용"), isOn: $quoteOriginal)
+                    Toggle(L("받은 메일의 언어로 입력 전환"), isOn: $matchReplyLanguage)
+                    SettingsNote(L("답장·전달할 때 원본 메일의 언어를 알아내, 본문에 입력을 시작하면 키보드 입력 소스를 그 언어로 바꿉니다. 시스템 설정 > 키보드에서 켜 둔 입력 소스만 쓰고, 한 번만 바꿉니다."))
+                }
             }
         }
         Section {
