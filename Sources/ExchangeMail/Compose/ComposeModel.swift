@@ -48,7 +48,11 @@ final class ComposeModel {
     /// 보냈거나 버렸으면 창을 닫아도 저장하지 않는다.
     private(set) var finished = false
     /// 사람이 본문을 고친 횟수. 웹 편집기는 넣은 HTML을 정리해서 돌려주므로 HTML 문자열로 비교하지 않는다.
-    private(set) var bodyRevision = 0
+    /// 화면이 읽지 않는다 (글자를 칠 때마다 작성 창을 다시 그리지 않게). 자동 저장 시점과 저장 여부 판단에만 쓴다.
+    @ObservationIgnored private(set) var bodyRevision = 0
+    /// 본문 그림이 일반 첨부로 나가는 수 (안내 문구용). 글자를 칠 때마다 세지 않고 입력이 멈추면 뒤에서 센다.
+    private(set) var bodyImages = 0
+    @ObservationIgnored private var bodyImageTask: Task<Void, Never>?
     /// 본문에 지금 들어 있는 서명. 메뉴 값이 이것과 다를 때만 본문을 바꾼다.
     @ObservationIgnored private var appliedSignatureID: UUID?
     var error: String?
@@ -105,6 +109,8 @@ final class ComposeModel {
         editor.onFileDrop = { [weak self] urls in self?.addFiles(urls) }
         editor.spellcheck = Prefs.bool(Prefs.spellcheck, true)
         editor.onUserEdit = { [weak self] _ in self?.bodyRevision += 1 }
+        editor.onAnyChange = { [weak self] in self?.scheduleBodyImageCount() }
+        scheduleBodyImageCount()
         appliedSignatureID = signatureID
         didSetUp = true
         savedFingerprint = fingerprint
@@ -212,7 +218,20 @@ final class ComposeModel {
 
     /// 보정을 켜면 일반 첨부로 나갈 본문 그림 수 (안내 문구용).
     func movedImageCount(imagesAsAttachments: Bool) -> Int {
-        fixEnabled && imagesAsAttachments ? HTMLProcessor.bodyImageCount(in: editor.html) : 0
+        fixEnabled && imagesAsAttachments ? bodyImages : 0
+    }
+
+    /// 입력이 0.4초 멈추면 본문 그림 수를 메인 스레드 밖에서 센다. 큰 그림이 든 본문을 글자마다 훑으면 입력이 느려졌다.
+    private func scheduleBodyImageCount() {
+        bodyImageTask?.cancel()
+        bodyImageTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled, let self else { return }
+            let html = editor.html
+            let count = await Task.detached(priority: .utility) { HTMLProcessor.bodyImageCount(in: html) }.value
+            guard !Task.isCancelled, count != bodyImages else { return }
+            bodyImages = count
+        }
     }
 
     var windowTitle: String { subject.isEmpty ? draft.kind.label : subject }
@@ -453,15 +472,26 @@ final class ComposeModel {
 
     /// 창을 닫으며 "저장 안 함" (S-083). 새 메시지면 자동 저장된 초안까지 버린다.
     /// 다시 연 초안이면 이번에 고친 것만 버리고 임시 보관함의 초안은 그대로 둔다.
-    func discardChanges(app: AppModel) async {
+    /// 창을 바로 닫을 수 있게 둘로 나눴다: `beginDiscardChanges`는 바로 끝나고(창을 닫기 전에),
+    /// `finishDiscardChanges`는 서버 일이라 오래 걸릴 수 있어 창을 닫은 뒤 뒤에서 한다.
+    func beginDiscardChanges() {
         guard isReopenedDraft else {
-            await discard(app: app)
+            beginDiscard()
             return
         }
-        await waitForSave()
         finished = true
         // 이 Mac에만 있던 초안은 그 사본이 초안 자체라 남긴다
         if !openedFromMac { PendingDrafts.remove(draft.id) }
+    }
+
+    func finishDiscardChanges(app: AppModel) async {
+        guard !isReopenedDraft else { return }
+        await finishDiscard(app: app)
+    }
+
+    func discardChanges(app: AppModel) async {
+        beginDiscardChanges()
+        await finishDiscardChanges(app: app)
     }
 
     /// 저장하는 중이면 끝날 때까지 기다린다 (버리는 사이 저장이 끝나 초안이 다시 생기지 않게). 길어야 15초.
@@ -471,10 +501,18 @@ final class ComposeModel {
         }
     }
 
-    /// 이 메일을 버린다: 저장된 초안이 있으면 지우고, 창을 닫아도 다시 저장하지 않는다.
-    func discard(app: AppModel) async {
-        await waitForSave()
+    /// 이 메일을 버린다: 바로 끝나는 부분. 이 Mac의 사본을 지우고, 창을 닫아도 다시 저장하지 않게 한다.
+    func beginDiscard() {
         finished = true
+        PendingDrafts.remove(draft.id)
+        savedOnlyOnMac = false
+    }
+
+    /// 이 메일을 버린다: 서버 부분. 저장 중이면 끝나기를 기다렸다가(방금 만든 초안이 남지 않게) 임시 보관함의 초안을 지운다.
+    /// 오래 걸릴 수 있으니 창을 먼저 닫고 뒤에서 부른다.
+    func finishDiscard(app: AppModel) async {
+        await waitForSave()
+        // 기다리는 사이 저장이 끝나며 이 Mac 사본이 다시 생겼을 수 있다
         PendingDrafts.remove(draft.id)
         savedOnlyOnMac = false
         if let id = savedDraftID {
@@ -482,6 +520,11 @@ final class ComposeModel {
             savedDraftID = nil
             await app.draftsChanged()
         }
+    }
+
+    func discard(app: AppModel) async {
+        beginDiscard()
+        await finishDiscard(app: app)
     }
 
     /// 창이 닫힐 때: 쓰던 것이 있으면 초안으로 남긴다. 아무것도 안 쓴 새 창은 남기지 않는다.

@@ -279,3 +279,15 @@ func graphPlanMovesInlineImages() {
     #expect(!text.contains("Content-ID:"))
     #expect(MIMEBuilder.graphRequestSize(forMIMEBytes: plan.mime.count) <= MIMEBuilder.graphRequestLimit)
 }
+
+@Test("본문 그림 수 계산은 수 MB 그림이 있어도 빠르고 서명 안 그림은 세지 않는다")
+func bodyImageCountIsFastWithBigImages() {
+    let big = Data(count: 1_500_000).base64EncodedString()
+    let html = "<p>본문</p><img src=\"data:image/png;base64,\(big)\"><img src='DATA:image/png;base64,AAAA'>"
+        + "<img src=\"https://example.com/a.png\"><div data-signature=\"s\"><img src=\"data:image/png;base64,\(big)\"></div>"
+    let start = Date()
+    let count = HTMLProcessor.bodyImageCount(in: html)
+    let seconds = Date().timeIntervalSince(start)
+    #expect(count == 2)
+    #expect(seconds < 0.1, "수 MB 본문에서 \(seconds)초")
+}

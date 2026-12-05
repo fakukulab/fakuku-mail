@@ -184,10 +184,11 @@ struct ComposeView: View {
                 Task { if await compose.saveDraft(app: model) { closer.close() } }
             }
             Button(L("저장하지 않음"), role: .destructive) {
-                Task {
-                    await compose.discardChanges(app: model)
-                    closer.close()
-                }
+                // 창을 먼저 닫는다: 서버의 초안을 지우는 일은 뒤에서 한다 (예전에는 끝나기를 기다려 창이 늦게 닫혔다)
+                let compose = compose, app = model
+                compose.beginDiscardChanges()
+                closer.close()
+                Task { await compose.finishDiscardChanges(app: app) }
             }
             Button(L("취소"), role: .cancel) {}
         } message: {
@@ -453,10 +454,10 @@ struct ComposeView: View {
     private var toolbar: some ToolbarContent {
         ToolbarItemGroup {
             Button(L("삭제"), systemImage: "trash") {
-                Task {
-                    await compose.discard(app: model)
-                    dismiss()
-                }
+                let compose = compose, app = model
+                compose.beginDiscard()
+                dismiss()
+                Task { await compose.finishDiscard(app: app) }
             }
             .help(L("이 메일과 저장된 메시지를 버립니다"))
             Button(L("메시지 저장"), systemImage: "square.and.arrow.down") {

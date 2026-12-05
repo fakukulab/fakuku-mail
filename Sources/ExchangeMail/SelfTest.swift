@@ -450,7 +450,12 @@ enum SelfTest {
             check("S-083 쓰던 창은 닫을 때 묻는다", typed.needsCloseConfirmation)
             await typed.saveDraft(app: model)   // 30초 자동 저장이 이미 됐다고 친다
             check("S-083 자동 저장된 새 메시지도 묻는다", typed.needsCloseConfirmation)
-            await typed.discardChanges(app: model)
+            // 창을 먼저 닫을 수 있게, 버리기의 바로 끝나는 부분은 서버를 기다리지 않는다
+            let quickStart = Date()
+            typed.beginDiscardChanges()
+            check("S-083 '저장 안 함'은 서버를 기다리지 않고 바로 끝난다 (창이 바로 닫힌다)",
+                  typed.finished && Date().timeIntervalSince(quickStart) < 0.05 && !typed.needsCloseConfirmation)
+            await typed.finishDiscardChanges(app: model)
             await typed.windowClosed(app: model)
             let afterNoSave = await draftCount()
             check("S-083 '저장 안 함'이면 자동 저장된 초안과 이 Mac 사본까지 버린다",

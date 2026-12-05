@@ -14,6 +14,8 @@ final class RichTextController: NSObject, WKNavigationDelegate {
     private(set) var html = ""
     /// 사람이 고쳤을 때만 불린다 (서명 편집기가 저장에 쓴다).
     @ObservationIgnored var onUserEdit: ((String) -> Void)?
+    /// 프로그램이 넣은 값이든 사람이 고친 값이든 HTML이 바뀔 때마다 불린다 (본문 그림 수를 다시 셀 때).
+    @ObservationIgnored var onAnyChange: (() -> Void)?
     /// 편집기에 파일을 끌어다 놓았을 때 (S-017). 없으면 그림은 본문에 넣고 나머지는 무시한다 (서명 편집기).
     @ObservationIgnored var onFileDrop: (([URL]) -> Void)?
 
@@ -175,6 +177,7 @@ final class RichTextController: NSObject, WKNavigationDelegate {
 
     fileprivate func receive(html newHTML: String, user: Bool) {
         html = newHTML
+        onAnyChange?()
         if user { onUserEdit?(newHTML) }
     }
 

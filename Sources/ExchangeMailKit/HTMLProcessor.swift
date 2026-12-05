@@ -104,15 +104,46 @@ public enum HTMLProcessor {
         signatureRanges(in: html) + blockRanges(in: html, attribute: "data-quote")
     }
 
+    /// `blockRanges`와 같은 블록을 UTF-16 위치로 찾는다. 닫는 div까지 한 번에 훑어 본문이 수 MB여도 빠르다.
+    private static func utf16BlockRanges(in ns: NSString, attribute: String) -> [NSRange] {
+        let open = regex("<div\\b[^>]*\\b\(NSRegularExpression.escapedPattern(for: attribute))\\b[^>]*>")
+        let tag = regex("<(/?)div\\b")
+        var ranges: [NSRange] = []
+        var searchStart = 0
+        while searchStart < ns.length,
+              let m = open.firstMatch(in: ns as String, range: NSRange(location: searchStart, length: ns.length - searchStart)) {
+            var depth = 1
+            var end = ns.length
+            let from = NSMaxRange(m.range)
+            tag.enumerateMatches(in: ns as String, range: NSRange(location: from, length: ns.length - from)) { t, _, stop in
+                guard let t else { return }
+                depth += t.range(at: 1).length > 0 ? -1 : 1
+                if depth == 0 {
+                    // 닫는 태그의 끝(>)까지
+                    let close = ns.range(of: ">", range: NSRange(location: NSMaxRange(t.range), length: ns.length - NSMaxRange(t.range)))
+                    end = close.location == NSNotFound ? ns.length : NSMaxRange(close)
+                    stop.pointee = true
+                }
+            }
+            ranges.append(NSRange(location: m.range.location, length: end - m.range.location))
+            searchStart = max(end, NSMaxRange(m.range))
+        }
+        return ranges
+    }
+
     /// 보정을 켜면 일반 첨부로 나갈 본문 이미지 수. 작성 창 안내 문구용이라 디코딩하지 않는다.
     public static func bodyImageCount(in html: String) -> Int {
-        let keep = inlineRanges(in: html)
         let ns = html as NSString
+        // 그림 하나가 수 MB여도 느려지지 않게 태그나 주소를 복사하지 않고 위치만 본다 (글자를 칠 때마다 불린다).
+        // 이 함수는 src가 data:로 시작하는지만 알면 된다 (그림을 해석하는 process와 다르다).
+        // Swift 문자열 위치(String.Index) 변환은 본문이 크면 느리다: UTF-16 위치(NSRange)만 쓴다.
+        let keepRanges = utf16BlockRanges(in: ns, attribute: "data-signature") + utf16BlockRanges(in: ns, attribute: "data-quote")
         return imgRegex.matches(in: html, range: NSRange(location: 0, length: ns.length)).filter { m in
-            let tag = ns.substring(with: m.range)
-            guard let src = firstGroup(srcRegex, in: tag), src.lowercased().hasPrefix("data:"),
-                  let start = Range(m.range, in: html)?.lowerBound else { return false }
-            return !keep.contains { $0.contains(start) }
+            guard let src = srcRegex.firstMatch(in: html, range: m.range) else { return false }
+            let group = src.range(at: 1).location != NSNotFound ? src.range(at: 1) : src.range(at: 2)
+            guard group.location != NSNotFound, group.length >= 5,
+                  ns.substring(with: NSRange(location: group.location, length: 5)).lowercased() == "data:" else { return false }
+            return !keepRanges.contains { NSLocationInRange(m.range.location, $0) }
         }.count
     }
 
