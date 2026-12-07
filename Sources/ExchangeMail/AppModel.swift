@@ -653,7 +653,17 @@ final class AppModel {
         defer { isLoadingMore = false }
         let started = Date()
         do {
-            let page = overlayReads(try await service.nextPage(link), startedAt: started)
+            let fetchedPage: MessagePage
+            do {
+                fetchedPage = try await service.nextPage(link)
+            } catch let error as GraphError where isExpiredSearchPage(error, link: link) {
+                // Microsoft Graph search pages use a short-lived search cache key.
+                // When it expires, restart the same query at rowOffset 0.
+                let query = searchText.trimmingCharacters(in: .whitespaces)
+                guard !query.isEmpty else { throw error }
+                fetchedPage = try await service.searchAll(query)
+            }
+            let page = overlayReads(fetchedPage, startedAt: started)
             guard link == nextLink else { return }
             let known = Set(messages.map(\.id))
             let more = arrange(page.messages, serverFiltered: page.serverFiltered).filter { !known.contains($0.id) }
@@ -662,6 +672,12 @@ final class AppModel {
         } catch {
             report(error)
         }
+    }
+
+    private func isExpiredSearchPage(_ error: GraphError, link: String) -> Bool {
+        guard error.status == 400, (link.localizedCaseInsensitiveContains("$search") || link.localizedCaseInsensitiveContains("%24search")) else { return false }
+        let message = error.message.lowercased()
+        return message.contains("results are stale") || message.contains("rowoffset")
     }
 
     /// 보려는 메일이 기억에 있으면 그 자리에서 바로 바꿔 보인다 (loadDetail의 Task를 기다리지 않는다, AppModel+Prefetch).
