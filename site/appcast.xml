@@ -7,19 +7,19 @@
     <language>ko</language>
     <item>
       <title>FAKUKU Mail 1.0.17</title>
-      <pubDate>Mon, 07 Dec 2026 03:05:34 GMT</pubDate>
-      <sparkle:version>202612071204</sparkle:version>
+      <pubDate>Mon, 07 Dec 2026 03:20:28 GMT</pubDate>
+      <sparkle:version>202612071219</sparkle:version>
       <sparkle:shortVersionString>1.0.17</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
       <description xml:lang="ko"><![CDATA[
 <p># 1.0.17</p>
-<ul><li><b>메일을 끌어 첨부</b>: 메일 목록에서 메일을 새 메시지로 끌면 원본 메일이 `.eml` 첨부로 들어갑니다. 여러 메일을 함께 끌 수도 있습니다.</li></ul>
+<ul><li><b>메일을 끌어 첨부</b>: 메일 목록에서 메일을 새 메시지로 끌면 원본 메일이 `.eml` 첨부로 들어갑니다. 여러 메일을 함께 끌 수도 있습니다.</li><li><b>첨부된 메일 끌기 수정</b>: 첨부된 `.eml` 원문이 아직 내려받아지지 않았어도 새 메일이나 Finder로 끌어 놓을 수 있습니다.</li></ul>
       ]]></description>
       <description xml:lang="en"><![CDATA[
 <p># 1.0.17</p>
-<ul><li><b>Drag messages to attach</b>: Drag a message from the list into a new message to attach the original email as an `.eml` file. You can drag multiple messages at once.</li></ul>
+<ul><li><b>Drag messages to attach</b>: Drag a message from the list into a new message to attach the original email as an `.eml` file. You can drag multiple messages at once.</li><li><b>Fixed dragging attached messages</b>: You can now drag an attached `.eml` into a new message or Finder even before its contents have been downloaded.</li></ul>
       ]]></description>
-      <enclosure url="https://github.com/fakukulab/fakuku-mail/releases/download/v1.0.17/FAKUKU-Mail-1.0.17.dmg" type="application/octet-stream" sparkle:edSignature="O6EvJIi9CkDEPdkG1RFLRU68Hb5XCHV5w+65wB6hFmfiSaNHDb3kIDaygKrJWMYLCOStQUZtQ1kW9MplVxutCQ==" length="7942572"/>
+      <enclosure url="https://github.com/fakukulab/fakuku-mail/releases/download/v1.0.17/FAKUKU-Mail-1.0.17.dmg" type="application/octet-stream" sparkle:edSignature="H+z5G/zr0W2xLhjObHg+AehjweWLxak94zD65IPcswTJfiiA8tTfdt0Wy71b7FLyqnprzSkybbmKleakFpxcDw==" length="7973889"/>
     </item>
     <item>
       <title>FAKUKU Mail 1.0.16</title>
