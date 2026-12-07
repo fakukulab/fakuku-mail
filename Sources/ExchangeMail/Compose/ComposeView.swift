@@ -109,8 +109,22 @@ struct ComposeView: View {
         // 본문에서 처리하지 않은 파일 드롭은 일반 첨부로 받는다 (S-017).
         // 파일 주소를 직접 꺼낸다: SwiftUI의 dropDestination(for: URL)은 Finder에서 끈 파일은 받지만
         // 받은 메일의 첨부 카드(앱 안에서 끈 것)는 꺼내지 못했다.
-        .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
+        .onDrop(of: [UTType.fileURL.identifier, UTType.utf8PlainText.identifier], isTargeted: $dropTargeted) { providers in
             if Self.receiveFiles(providers, add: { compose.addFiles($0) }) { return true }
+            let messageDrags = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.utf8PlainText.identifier) }
+            if !messageDrags.isEmpty {
+                for provider in messageDrags {
+                    _ = provider.loadDataRepresentation(forTypeIdentifier: UTType.utf8PlainText.identifier) { data, _ in
+                        guard let data, let payload = String(data: data, encoding: .utf8),
+                              payload.hasPrefix("fakuku-mail-message:") else { return }
+                        Task { @MainActor in
+                            let files = await model.filesForMessageDrop(payload)
+                            compose.addFiles(files)
+                        }
+                    }
+                }
+                return true
+            }
             // 내용이 하나도 없는 끌기: 받은 메일의 첨부 카드를 끌면 그렇게 올 때가 있다. 마우스를 올렸던 그 첨부를 넣는다.
             // (글자나 다른 앱의 끌기처럼 내용이 있는 것에는 쓰지 않는다)
             guard !providers.isEmpty, providers.allSatisfy({ $0.registeredTypeIdentifiers.isEmpty }) else { return false }

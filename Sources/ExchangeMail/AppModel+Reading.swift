@@ -99,6 +99,30 @@ extension AppModel {
         return provider
     }
 
+    /// 목록에서 끈 메일 원본을 작성 창에 붙일 `.eml` 파일로 만든다.
+    func filesForMessageDrop(_ payload: String) async -> [URL] {
+        let prefix = "fakuku-mail-message:"
+        guard payload.hasPrefix(prefix) else { return [] }
+        let ids = payload.dropFirst(prefix.count).split(separator: "\n").map(String.init)
+        guard !ids.isEmpty else { return [] }
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: "FAKUKUMail-dragged-messages/\(UUID().uuidString)", directoryHint: .isDirectory)
+        guard (try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)) != nil else {
+            return []
+        }
+        var files: [URL] = []
+        for (index, id) in ids.enumerated() {
+            guard let data = try? await service.mimeContent(id: id) else { continue }
+            let title = messages.first(where: { $0.id == id })?.title ?? L("메시지")
+            let baseName = FilenameEncoder.normalize(title).trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+            let safeName = baseName.isEmpty ? L("메시지 \(index + 1)") : baseName
+            let file = directory.appending(path: "\(safeName).eml")
+            guard (try? data.write(to: file, options: .atomic)) != nil else { continue }
+            files.append(file)
+        }
+        return files
+    }
+
     /// 작성 창에 파일 없는 끌기가 놓였을 때: 방금(1분 안) 마우스를 올린 받은 메일의 첨부를 받아 파일로 돌려준다.
     /// 놓기가 끝난 뒤에 부르므로 서버를 기다려도 멈추지 않는다.
     func droppedAttachmentFile() async -> URL? {

@@ -67,7 +67,10 @@ extension AppModel {
 
     /// 끌어다 놓은 줄들 (줄 id를 줄바꿈으로 이은 글자). 대화 줄이면 그 대화 전체.
     func dropped(_ payloads: [String], onto folderID: String, undoManager: UndoManager?) async {
-        let rows = payloads.flatMap { $0.split(separator: "\n").map(String.init) }
+        let rows = payloads.flatMap { payload in
+            payload.replacingOccurrences(of: "fakuku-mail-message:", with: "", options: [.anchored])
+                .split(separator: "\n").map(String.init)
+        }
         guard !rows.isEmpty, folderID != selectedFolderID, folderID != FolderOrder.flaggedID else { return }
         let ids = expandRows(rows)
         await move(ids, to: folderID, undoManager: undoManager, undoName: L("이동"))
@@ -75,9 +78,10 @@ extension AppModel {
 
     /// 줄을 끌 때 실을 글자: 그 줄이 여러 줄 선택에 들어 있으면 고른 줄 모두.
     func dragPayload(for rowID: String) -> String {
-        selection.count > 1 && selection.contains(rowID)
+        let ids = selection.count > 1 && selection.contains(rowID)
             ? navigationOrder.filter { selection.contains($0) }.joined(separator: "\n")
             : rowID
+        return "fakuku-mail-message:\(ids)"
     }
 
     // MARK: 깃발 (S-029)
