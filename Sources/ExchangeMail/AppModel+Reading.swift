@@ -57,8 +57,7 @@ extension AppModel {
     }
 
     /// 첨부 칩을 끌 때 (S-035): NFC 이름의 파일을 넘긴다. Finder에 놓으면 저장, 작성 창에 놓으면 첨부.
-    /// 놓는 쪽은 메인 스레드를 멈추고 파일을 기다리므로, 여기서 서버에 물으면 서로 기다리며 앱이 멈춘다(무지개 휠).
-    /// 그래서 이미 받아 둔 내용만 넘긴다: 메일을 열 때(`warmAttachments`)와 카드에 마우스를 올릴 때 미리 받는다.
+    /// 내용이 없는 첨부는 드롭 대상이 파일을 요청할 때 가져온다. 드래그 시작 시 서버 응답을 기다리지 않는다.
     func dragProvider(for attachment: FileAttachment, messageID: String? = nil) -> NSItemProvider {
         // 카드가 가진 것보다 본문 목록에 이미 받아 둔 내용이 있으면 그것을
         let current = detailAttachments.first { $0.id == attachment.id && $0.data != nil } ?? attachment
@@ -66,24 +65,18 @@ extension AppModel {
         if current.data != nil, let url = previewFile(for: current) {
             return Self.fileDragProvider(url, name: name)
         }
-        // 아직 받지 않았다: 놓을 때 메인 스레드 밖에서 서버에서 바로 받는다 (메인 스레드를 쓰면 놓는 쪽과 서로 기다려 멈춘다)
+        // 아직 받지 않았다: provider가 파일을 요청할 때 앱의 메일 서비스에서 가져온다.
         let mid = messageID ?? detail?.id ?? ""
-        if let request = directAttachmentRequest(messageID: mid, attachmentID: attachment.id) {
-            warmAttachment(attachment, messageID: messageID)
-            return AttachmentDrag.lazyProvider(request, name: name, folder: attachment.id)
-        }
-        NSLog("FAKUKU drag: %@ 내용 없음, 요청도 만들 수 없음", name)  // l10n: data
         warmAttachment(attachment, messageID: messageID)
-        noticeMessage = L("\(attachment.name)을(를) 받는 중입니다. 잠시 뒤 다시 끌어 주세요.")
-        return NSItemProvider()
-    }
-
-    /// 그 메일 계정의 Graph 첨부 요청 (Exchange만, 토큰이 남아 있을 때)
-    func directAttachmentRequest(messageID: String, attachmentID: String) -> URLRequest? {
-        guard let account = router.accountID(forMessage: messageID),
-              let cached = router.service(forAccount: account) as? CachedMailService,
-              let graph = cached.remote as? GraphMailService else { return nil }
-        return graph.attachmentRequest(messageID: messageID, attachmentID: attachmentID)
+        let fetch: @Sendable () async throws -> URL = { @MainActor [weak self] in
+            guard let self,
+                  let full = await self.loadedAttachment(attachment, messageID: mid, quiet: true),
+                  let file = self.previewFile(for: full) else {
+                throw URLError(.cannotLoadFromNetwork)
+            }
+            return file
+        }
+        return AttachmentDrag.lazyProvider(fetch: fetch, name: name)
     }
 
     /// 이미 있는 파일을 끌기로 넘긴다: 파일 주소(작성 창의 첨부 받기, Finder 복사)와 파일 내용(다른 앱) 둘 다.
@@ -240,22 +233,10 @@ nonisolated enum AttachmentDrag {
         return String(hash, radix: 16)
     }
 
-    /// 놓을 때 서버에서 받아 임시 파일로 쓰고 그 파일을 넘긴다 (파일 주소와 파일 내용 둘 다)
-    static func lazyProvider(_ request: URLRequest, name: String, folder: String) -> NSItemProvider {
+    /// 놓는 쪽이 파일을 요청할 때 첨부를 받아 임시 파일로 넘긴다 (파일 주소와 파일 내용 둘 다).
+    static func lazyProvider(fetch: @escaping @Sendable () async throws -> URL, name: String) -> NSItemProvider {
         let provider = NSItemProvider()
         provider.suggestedName = name
-        let dir = FileManager.default.temporaryDirectory
-            .appending(path: "FAKUKUMail-preview", directoryHint: .isDirectory)
-            .appending(path: folderName(folder), directoryHint: .isDirectory)
-        let target = dir.appending(path: name)
-        let fetch: @Sendable () async throws -> URL = {
-            if FileManager.default.fileExists(atPath: target.path) { return target }
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            try data.write(to: target, options: .atomic)
-            return target
-        }
         provider.registerObject(ofClass: NSURL.self, visibility: .all) { completion in
             Task.detached {
                 do { completion(try await fetch() as NSURL, nil) } catch {
