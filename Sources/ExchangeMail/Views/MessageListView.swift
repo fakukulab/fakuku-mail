@@ -22,6 +22,8 @@ struct MessageListView: View {
     /// 목록 끝에서 이만큼 남으면 다음 쪽을 미리 받는다
     private static let loadAheadRows = 30
 
+    private var showsRecipients: Bool { model.selectedFolder?.kind == "sentitems" }
+
     var body: some View {
         @Bindable var model = model
         List(selection: $model.selection) {
@@ -31,10 +33,11 @@ struct MessageListView: View {
                 // 끝에서 서른 줄 전에 다음 쪽을 미리 부른다: 빠르게 스크롤해도 맨 끝에서 멈칫하지 않게 (맥 Mail처럼).
                 let tail = Set(conversations.suffix(Self.loadAheadRows).map(\.id))
                 ForEach(conversations) { c in
-                    ConversationRow(conversation: c, me: model.auth.email, vip: model.mailboxes.vip(for: c.latest),
+                    ConversationRow(conversation: c, me: model.auth.email, showsRecipients: showsRecipients,
+                                    vip: showsRecipients ? nil : model.mailboxes.vip(for: c.latest),
                                     flagColor: c.messages.last(where: \.isFlagged).flatMap { model.flagColor(for: $0) },
                                     previewLines: previewLines, boldUnread: boldUnread,
-                                    knownCount: model.threadCounts[c.id], blocked: model.isBlocked(c.latest))
+                                    knownCount: model.threadCounts[c.id], blocked: !showsRecipients && model.isBlocked(c.latest))
                         .tag(c.latest.id)
                         .draggable(model.dragPayload(for: c.latest.id))
                         .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -50,9 +53,10 @@ struct MessageListView: View {
             } else {
                 let tail = Set(model.messages.suffix(Self.loadAheadRows).map(\.id))
                 ForEach(model.messages) { m in
-                    MessageRow(message: m, folderTag: model.folderTag(for: m), vip: model.mailboxes.vip(for: m),
+                    MessageRow(message: m, showsRecipients: showsRecipients, folderTag: model.folderTag(for: m),
+                               vip: showsRecipients ? nil : model.mailboxes.vip(for: m),
                                flagColor: model.flagColor(for: m), previewLines: previewLines, boldUnread: boldUnread,
-                               blocked: model.isBlocked(m))
+                               blocked: !showsRecipients && model.isBlocked(m))
                         .tag(m.id)
                         .draggable(model.dragPayload(for: m.id))
                         .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -348,6 +352,7 @@ struct MessageListView: View {
 
 struct MessageRow: View {
     let message: MailMessage
+    var showsRecipients = false
     /// 다른 폴더의 메일이면 그 폴더 이름 (모든 폴더 검색, 깃발 표시)
     var folderTag: String? = nil
     /// 보낸 사람이 VIP면 그 사람의 아이콘을 이름 앞에 (S-045)
@@ -360,6 +365,14 @@ struct MessageRow: View {
     /// 차단된 보낸 사람 (설정 > 정크 메일 > 차단됨에서 "받은 편지함에 유지"일 때 보인다)
     var blocked = false
 
+    private var participantLabel: String {
+        guard showsRecipients else { return message.from?.emailAddress.display ?? L("(보낸 사람 없음)") }
+        let recipients = ((message.toRecipients ?? []) + (message.ccRecipients ?? []))
+            .map { $0.emailAddress.display }
+            .filter { !$0.isEmpty }
+        return recipients.isEmpty ? L("(받는 사람 없음)") : recipients.joined(separator: ", ")
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: Space.sm) {
             RowMarks(unread: message.isUnread, state: message.replyState)
@@ -368,7 +381,7 @@ struct MessageRow: View {
                     if let vip {
                         VIPBadge(vip: vip)
                     }
-                    Text(message.from?.emailAddress.display ?? L("(보낸 사람 없음)"))
+                    Text(participantLabel)
                         .fontWeight(message.isUnread && boldUnread ? .semibold : .regular)
                         .lineLimit(1)
                     Spacer(minLength: Space.xs)
@@ -462,6 +475,7 @@ struct BlockedBadge: View {
 struct ConversationRow: View {
     let conversation: Conversation
     let me: String?
+    var showsRecipients = false
     /// 마지막 메일을 VIP가 보냈으면 (S-045)
     var vip: VIP? = nil
     /// 대화 안 가장 최근 깃발 메일의 색
@@ -475,6 +489,15 @@ struct ConversationRow: View {
 
     private var count: Int { knownCount ?? conversation.count }
 
+    private var participantLabel: String {
+        guard showsRecipients else { return conversation.participants(me: me).joined(separator: ", ") }
+        let latest = conversation.latest
+        let recipients = ((latest.toRecipients ?? []) + (latest.ccRecipients ?? []))
+            .map { $0.emailAddress.display }
+            .filter { !$0.isEmpty }
+        return recipients.isEmpty ? L("(받는 사람 없음)") : recipients.joined(separator: ", ")
+    }
+
     var body: some View {
         let latest = conversation.latest
         HStack(alignment: .top, spacing: Space.sm) {
@@ -484,7 +507,7 @@ struct ConversationRow: View {
                     if let vip {
                         VIPBadge(vip: vip)
                     }
-                    Text(conversation.participants(me: me).joined(separator: ", "))
+                    Text(participantLabel)
                         .fontWeight(conversation.isUnread && boldUnread ? .semibold : .regular)
                         .lineLimit(1)
                     if count > 1 {
