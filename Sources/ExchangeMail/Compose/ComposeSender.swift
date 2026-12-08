@@ -56,7 +56,18 @@ nonisolated struct ComposeSender {
     }
 
     static func mimeType(for url: URL) -> String {
-        UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        mimeType(filename: url.lastPathComponent,
+                 declared: UTType(filenameExtension: url.pathExtension)?.preferredMIMEType)
+    }
+
+    /// .eml은 message/rfc822로 보내면 Exchange가 메일 항목으로 다시 해석해 보낸 편지함의 첨부 원문을 훼손할 수 있다.
+    /// 파일 이름은 유지하고, 내용은 다른 바이너리 첨부처럼 불투명한 파일로 전달한다.
+    static func mimeType(filename: String, declared: String?) -> String {
+        if (filename as NSString).pathExtension.lowercased() == "eml"
+            || (declared ?? "").lowercased().hasPrefix("message/rfc822") {
+            return "application/octet-stream"
+        }
+        return declared ?? "application/octet-stream"
     }
 
     /// 보내는 HTML. 본문 기본 서체는 설정의 메시지 서체 (작성 창에서 보던 그대로 받는 사람에게 보이게)

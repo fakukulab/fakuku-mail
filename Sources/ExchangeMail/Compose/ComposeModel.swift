@@ -127,7 +127,13 @@ final class ComposeModel {
             do {
                 // 큰 파일은 목록에 내용이 빠져 오므로 하나씩 받아 채운다 (빠뜨리고 전달하지 않게).
                 let listed = try await app.service.attachments(messageID: source)
-                    .filter { $0.isListed && ($0.odataType ?? "").hasSuffix("fileAttachment") }
+                    .filter { attachment in
+                        guard attachment.isListed else { return false }
+                        let type = attachment.odataType ?? ""
+                        if type.hasSuffix("fileAttachment") { return true }
+                        return type.hasSuffix("itemAttachment")
+                            && EMLMessage.isMail(name: attachment.name, contentType: attachment.contentType)
+                    }
                 var filled: [FileAttachment] = []
                 for a in listed {
                     if let full = await app.loadedAttachment(a, messageID: source) { filled.append(full) }
@@ -263,7 +269,9 @@ final class ComposeModel {
             to: to, cc: cc, bcc: bcc, subject: subject, bodyHTML: editor.html, font: .current,
             files: files,
             extraAttachments: forwarded.compactMap { a in
-                a.data.map { OutgoingAttachment(filename: a.name, mimeType: a.contentType ?? "application/octet-stream", data: $0) }
+                a.data.map { OutgoingAttachment(filename: a.name,
+                                                mimeType: ComposeSender.mimeType(filename: a.name, declared: a.contentType),
+                                                data: $0) }
             },
             draft: draft, fixEnabled: fixEnabled, importance: importance, replyTo: replyTo)
     }
