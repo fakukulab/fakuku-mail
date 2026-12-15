@@ -1836,6 +1836,28 @@ enum SelfTest {
                 check("입력 언어: 본문 입력 칸이 초점을 받으면 앱이 알아챈다", focused >= 1, "횟수 \(focused)")
                 win.orderOut(nil)
             }
+            do {
+                // 편집기 웹 프로세스가 꺼져도 본문이 남고 다시 입력된다 (꺼진 채로 두면 앱을 다시 켜야만 글자가 쳐졌다)
+                let rich = RichTextController()
+                let web = rich.makeWebView()
+                let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+                win.contentView = web
+                win.orderBack(nil)
+                try? await Task.sleep(for: .seconds(1))
+                rich.setHTML("<p>쓰던 글</p>")
+                try? await Task.sleep(for: .milliseconds(300))
+                // 실제로 꺼진 것처럼 웹 프로세스를 SIGKILL로 끈다 (WebKit의 종료 요청은 앱에 알리지 않는다)
+                if let pid = (web.value(forKey: "_webProcessIdentifier") as? NSNumber)?.int32Value, pid > 0 {
+                    Darwin.kill(pid, SIGKILL)
+                    try? await Task.sleep(for: .seconds(3))
+                    // 결과를 기다리지 않는다: 편집기가 살아나지 못했으면 응답이 오지 않아 셀프 테스트가 멈춘다
+                    Task { _ = try? await web.evaluateJavaScript("ed.focus();document.execCommand('insertText',false,'이어서')") }
+                    try? await Task.sleep(for: .milliseconds(500))
+                    check("편집기: 웹 프로세스가 꺼져도 본문이 남고 다시 입력된다",
+                          rich.html.contains("쓰던 글") && rich.html.contains("이어서"), rich.html)
+                }
+                win.orderOut(nil)
+            }
 
             // 서명 iCloud 동기화: 두 기기를 한 폴더로 흉내 낸다 (진짜 iCloud는 건드리지 않는다)
             do {

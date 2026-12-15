@@ -187,6 +187,17 @@ final class RichTextController: NSObject, WKNavigationDelegate {
         if user { onUserEdit?(newHTML) }
     }
 
+    /// 편집기 웹 프로세스가 꺼지면(메모리 부족, WebKit 오류) 본문 칸은 보이기만 하고 글자를 받지 않는다.
+    /// 그대로 두면 앱을 다시 켜야만 다시 쓸 수 있었다. 마지막 본문으로 편집기를 다시 띄우고, 쓰던 중이면 초점도 돌려준다.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        let wasFocused = webView.window?.firstResponder === webView
+        NSLog("FAKUKUMail editor web process terminated; reloading (%d bytes, focused: %d)", html.utf8.count, wasFocused ? 1 : 0)
+        ready = false
+        pendingHTML = html
+        pendingFocus = pendingFocus || wasFocused
+        webView.loadHTMLString(Self.editorPage(font: baseFont), baseURL: nil)
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         ready = true
         webView.unregisterDraggedTypes()
