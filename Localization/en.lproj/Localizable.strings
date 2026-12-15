@@ -1288,3 +1288,5 @@
 "지금 동기화" = "Sync Now";
 "iCloud를 쓸 수 없습니다. 시스템 설정에서 iCloud에 로그인하고 iCloud Drive를 켜 주세요." = "iCloud isn’t available. Sign in to iCloud and turn on iCloud Drive in System Settings.";
 "마지막 동기화 %@" = "Last synced %@";
+"메시지 %@" = "Message %@";
+"(받는 사람 없음)" = "(No Recipients)";
