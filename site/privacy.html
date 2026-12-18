@@ -36,6 +36,7 @@
   <tr><td>Calendars.ReadWrite</td><td>회의 초대에 답하기</td></tr>
   <tr><td>MailboxSettings.ReadWrite</td><td>받은 편지함 규칙, 자동 응답</td></tr>
   <tr><td>offline_access</td><td>다시 로그인하지 않고 계속 쓰기</td></tr>
+  <tr><td>Mail.ReadWrite.Shared, Mail.Send.Shared</td><td>공유 사서함을 추가한 경우에만: 권한을 받은 공유 사서함의 메일 읽기·옮기기와 그 주소로 보내기</td></tr>
 </table>
 
 <h2>4. 원격 그림</h2>
@@ -64,7 +65,7 @@ Microsoft 계정에 준 앱 권한은 <a href="https://myapps.microsoft.com">mya
   <li><strong>Calendar and Contacts</strong> are used only if you allow them, to add accepted meetings and show contact cards.</li>
 </ul>
 <h3>Microsoft permissions</h3>
-<p>User.Read (your name and address), Mail.ReadWrite (read, move, delete, drafts), Mail.Send (send mail), Calendars.ReadWrite (answer meeting invitations), MailboxSettings.ReadWrite (Inbox rules, automatic replies), offline_access (stay signed in).</p>
+<p>User.Read (your name and address), Mail.ReadWrite (read, move, delete, drafts), Mail.Send (send mail), Calendars.ReadWrite (answer meeting invitations), MailboxSettings.ReadWrite (Inbox rules, automatic replies), offline_access (stay signed in). Only if you add a shared mailbox: Mail.ReadWrite.Shared and Mail.Send.Shared (read, move, and send from shared mailboxes you have access to).</p>
 <h3>Remote images</h3>
 <p>With Protect Mail Activity on, remote images are downloaded by your Mac without cookies or referrer, never through a developer relay.</p>
 <h3>Deleting and revoking</h3>

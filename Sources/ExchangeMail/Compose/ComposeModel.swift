@@ -265,7 +265,7 @@ final class ComposeModel {
 
     func input(app: AppModel) -> ComposeSender.Input {
         ComposeSender.Input(
-            from: MailAddress(name: account(app)?.auth.displayName, address: account(app)?.email ?? app.auth.email ?? ""),
+            from: MailAddress(name: account(app)?.senderName, address: account(app)?.email ?? app.auth.email ?? ""),
             to: to, cc: cc, bcc: bcc, subject: subject, bodyHTML: editor.html, font: .current,
             files: files,
             extraAttachments: forwarded.compactMap { a in

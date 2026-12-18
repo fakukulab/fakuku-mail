@@ -98,7 +98,8 @@ struct IMAPAccountSheet: View {
 extension MailAccount {
     /// 계정 목록의 그림
     var symbol: String {
-        switch imap?.provider {
+        if shared != nil { return "person.2" }
+        return switch imap?.provider {
         case .icloud: "icloud"
         case .gmail: "envelope"
         case .other: "server.rack"
@@ -107,5 +108,8 @@ extension MailAccount {
     }
 
     /// 계정 목록의 종류 이름
-    var providerTitle: String { imap?.providerName ?? "Microsoft Exchange" }  // l10n: data
+    var providerTitle: String {
+        if shared != nil { return L("공유 사서함 (Microsoft Exchange)") }
+        return imap?.providerName ?? "Microsoft Exchange"  // l10n: data
+    }
 }

@@ -179,6 +179,28 @@ enum Snapshot {
                 }
             }
 
+            // 공유 사서함 (S-098): 사이드바의 공유 사서함 구역 shared-*.png, 추가 시트 shared-sheet-*.png. 찍은 뒤 다시 뺀다.
+            if wanted("shared"), let owner = model.accounts.sharedOwners.first {
+                try? await model.addSharedMailbox(address: "team@contoso.com", ownerID: owner.id)  // l10n: data
+                try? await Task.sleep(for: .seconds(1))
+                for mode in ["light", "dark"] {
+                    NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
+                    try? await Task.sleep(for: .seconds(0.8))
+                    capture(to: "\(dir)/shared-\(mode).png", window: main)
+                }
+                let sheet = NSWindow(contentViewController: NSHostingController(rootView: SharedMailboxSheet().environment(model)))
+                sheet.title = L("공유 사서함 추가")
+                sheet.makeKeyAndOrderFront(nil)
+                for mode in ["light", "dark"] {
+                    NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
+                    try? await Task.sleep(for: .seconds(0.8))
+                    capture(to: "\(dir)/shared-sheet-\(mode).png", window: sheet)
+                }
+                sheet.close()
+                if let added = model.accounts.accounts.first(where: { $0.shared != nil }) { model.signOut(accountID: added.id) }
+                try? await Task.sleep(for: .seconds(0.6))
+            }
+
             // 계정 정보 (S-074): accountinfo-light.png, -dark.png
             if wanted("accountinfo"), let account = model.accounts.accounts.first {
                 model.accountInfo = AccountInfoRequest(id: account.id)

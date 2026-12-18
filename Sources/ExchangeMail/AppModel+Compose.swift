@@ -21,7 +21,7 @@ extension AppModel {
             : "<pre style=\"white-space:pre-wrap\">\(HTMLProcessor.escape(body?.content ?? ""))</pre>"
         // 답장·전달은 원래 메일의 계정에서 보낸다 (M23)
         let owner = router.accountID(forMessage: m.id)
-        let me = accounts.accounts.first { $0.id == owner }?.auth.email ?? auth.email
+        let me = accounts.accounts.first { $0.id == owner }?.email ?? auth.email
         var d = ReplyBuilder.draft(kind: kind, message: m, bodyHTML: html, myAddress: me)
         d.fromAccountID = owner
         // 설정 > 작성 > "원본 메시지의 텍스트를 인용"을 끄면 답장에 원문을 넣지 않는다 (전달은 늘 넣는다).

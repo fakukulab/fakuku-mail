@@ -357,7 +357,7 @@ final class AppModel {
         if Store.isDemo, signatures.signatures.isEmpty { DemoMailService.seedSignatures(into: signatures) }
         // 계정마다 메일 서비스: Graph(데모면 예시 사서함) + 오프라인 캐시(S-026, 계정 주소별 폴더).
         let box = ModelBox()
-        let makeService: (GraphAuth, IMAPAccountConfig?) -> CachedMailService = { auth, imap in
+        let makeService: (GraphAuth, IMAPAccountConfig?, String?) -> CachedMailService = { auth, imap, sharedAddress in
             let remote: any MailService
             if Store.isDemo {
                 remote = DemoMailService()
@@ -371,10 +371,10 @@ final class AppModel {
                 imapService.startWatching { box.model?.mailboxChanged(accountID: accountID) }
                 remote = imapService
             } else {
-                remote = GraphMailService(auth: auth)
+                remote = GraphMailService(auth: auth, sharedAddress: sharedAddress)
             }
             let cached = CachedMailService(remote: remote, base: Store.directory.appending(path: "cache", directoryHint: .isDirectory),
-                                           account: { auth.email }, enabled: { AppModel.cacheEnabled })
+                                           account: { sharedAddress ?? auth.email }, enabled: { AppModel.cacheEnabled })
             cached.onOfflineChange = { offline in box.model?.isOffline = offline }
             return cached
         }
@@ -430,6 +430,13 @@ final class AppModel {
     /// iCloud·Gmail 계정 추가 (설정 > 계정 > +, M24). 앱 암호가 틀리면 오류를 던진다.
     func addIMAPAccount(_ config: IMAPAccountConfig, password: String) async throws {
         let account = try await accounts.addIMAPAccount(config, password: password)
+        await loadFolders()
+        selectedFolderID = accountFolders[account.id]?.first { $0.kind == "inbox" }?.id ?? selectedFolderID
+    }
+
+    /// 공유 사서함 추가 (설정 > 계정 > +). 그 사서함의 폴더를 불러오고 받은 편지함을 고른다. 열 수 없으면 오류를 던진다.
+    func addSharedMailbox(address: String, ownerID: String) async throws {
+        let account = try await accounts.addSharedMailbox(address: address, ownerID: ownerID)
         await loadFolders()
         selectedFolderID = accountFolders[account.id]?.first { $0.kind == "inbox" }?.id ?? selectedFolderID
     }

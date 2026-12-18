@@ -1052,6 +1052,17 @@ As the user, 한 기기에서 만들거나 고친 서명이 같은 Apple 계정�
 - [x] [setup] iCloud 컨테이너, 두 앱 ID의 iCloud, 맥용 Developer ID 프로파일 (`tools/make_icloud_profile.sh`). 켠 빌드의 `codesign`에 iCloud 권한이 들어가고, 컨테이너에 쓰기·읽기·지우기와 iCloud 서버 업로드(4초)가 되며, 배포 서명본이 공증을 통과한다
 - [ ] [manual] 실제 두 기기에서 서명이 오가는지 (iCloud는 자동 테스트하지 않았다). iOS 앱은 다음 빌드부터 들어간다
 
+### S-098 공유 사서함을 내 계정과 함께 동기화한다
+Status: code done (2026-12-18), 실제 공유 사서함 확인 전
+As the user, 설정 > 계정 > + > "공유 사서함…"에 info@ 같은 공유 사서함 주소를 넣으면, 내 Exchange 로그인으로 그 사서함이 사이드바에 따로 보이고 내 계정처럼 읽고 옮기고 보낸다.
+- [x] 그래프 경로 `/users/{주소}` (`GraphPath.mailboxRoot`, `GraphMailService(sharedAddress:)`), 읽음 묶음 요청도 같은 경로
+- [x] 권한 `Mail.ReadWrite.Shared`, `Mail.Send.Shared`는 공유 사서함을 더할 때만 묻는다 (`OAuth.sharedScopes`). 받은 권한을 토큰에 적어 같은 권한으로 갱신한다. 다른 계정으로 로그인하면 지금 로그인을 덮지 않는다
+- [x] 주인 계정의 로그인을 같이 쓰고, 오프라인 사본은 사서함 주소별로 따로. 빼도 주인은 로그인된 채로, 주인을 빼면 그 공유 사서함도 같이 빠진다
+- [x] 열어 보고 403·404면 "전체 액세스 권한을 관리자에게 확인" 안내. 같은 주소·잘못된 주소는 더하지 않는다
+- [x] 규칙·차단·자동 응답·범주는 공유 사서함이 아니라 주인 계정에 (위임 권한으로 바꿀 수 없다)
+- [x] [unit] 경로, 권한, 로그인 주소, 묶음 경로, 설정 저장 [selftest] 더하기·주인 로그인 공유·폴더·제외·중복·잘못된 주소·빼기 [snap] `shared`, `shared-sheet`
+- [ ] [manual] 실제 회사 공유 사서함으로 권한 동의, 목록, 보내기(Send As 권한 필요) 확인
+
 ## 배포
 - 2026-11-05 **1.0.0** 공개: Developer ID 서명·Apple 공증 DMG, https://github.com/fakukulab/fakuku-mail/releases/tag/v1.0.0
   (만드는 법: docs/RELEASE.md, tools/release.sh)

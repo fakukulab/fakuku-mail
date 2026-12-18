@@ -304,8 +304,10 @@ final class AccountRouter: MailService {
     /// 규칙·자동 응답은 Exchange에만 있다: 지금 계정이 Exchange면 그 계정, 아니면 첫 Exchange 계정
     /// (지금 계정이 iCloud·Gmail이면 설정의 규칙·자동 응답 탭이 비거나 오류가 나지 않게).
     private func exchangeService() throws -> any MailService {
-        if let a = store.active, a.imap == nil { return a.service }
-        if let a = store.accounts.first(where: { $0.imap == nil }) { return a.service }
+        // 공유 사서함은 규칙·자동 응답·범주를 위임 권한으로 다룰 수 없다: 주인 계정이나 첫 Exchange 계정으로
+        if let a = store.active, a.imap == nil, a.shared == nil { return a.service }
+        if let owner = store.active?.shared?.ownerID, let s = service(forAccount: owner) { return s }
+        if let a = store.accounts.first(where: { $0.imap == nil && $0.shared == nil }) { return a.service }
         throw IMAPError.unsupported
     }
 

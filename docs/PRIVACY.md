@@ -26,6 +26,7 @@ FAKUKU Mail("앱")은 Microsoft Exchange Online, iCloud 메일, Gmail을 macOS�
 | Calendars.ReadWrite | 회의 초대에 답하기 |
 | MailboxSettings.ReadWrite | 받은 편지함 규칙, 자동 응답 |
 | offline_access | 다시 로그인하지 않고 계속 쓰기 |
+| Mail.ReadWrite.Shared, Mail.Send.Shared | 공유 사서함을 추가한 경우에만: 권한을 받은 공유 사서함의 메일 읽기·옮기기와 그 주소로 보내기 |
 
 ## 4. 원격 그림
 메일 활동 보호가 켜져 있으면 메일 안의 원격 그림은 사용자의 Mac이 쿠키와 리퍼러 없이 직접 받아 보여 줍니다.
@@ -43,5 +44,6 @@ FAKUKU Mail does not send your mail, contacts, usage, or analytics to the develo
 and is accessed directly through Microsoft Graph. Sign-in tokens are kept in your Mac’s Keychain; the app never receives your password.
 Signatures, VIPs, templates, an offline copy of recent mail (removed when you sign out), and imported mailboxes are stored only on your Mac.
 Calendar and Contacts are used only if you allow them. Permissions requested: User.Read, Mail.ReadWrite, Mail.Send,
-Calendars.ReadWrite, MailboxSettings.ReadWrite, offline_access — for the purposes listed above.
+Calendars.ReadWrite, MailboxSettings.ReadWrite, offline_access — for the purposes listed above — and, only if you add a shared
+mailbox, Mail.ReadWrite.Shared and Mail.Send.Shared (read, move, and send from shared mailboxes you have access to).
 Contact: https://github.com/fakukulab/fakuku-mail/issues

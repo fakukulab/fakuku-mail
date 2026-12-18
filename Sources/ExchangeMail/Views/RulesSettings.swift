@@ -49,7 +49,7 @@ struct RulesSettings: View {
                 if model.exchangeAccounts.count > 1 {
                     Picker(L("계정"), selection: $accountID) {
                         ForEach(model.exchangeAccounts) { a in
-                            Text(a.auth.email ?? a.id).tag(String?.some(a.id))
+                            Text(a.email.isEmpty ? a.id : a.email).tag(String?.some(a.id))
                         }
                     }
                     .fixedSize()

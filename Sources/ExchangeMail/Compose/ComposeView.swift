@@ -299,7 +299,7 @@ struct ComposeView: View {
 
     /// 계정 하나의 "이름 – 주소"
     static func fromLine(_ account: MailAccount) -> String {
-        guard let name = account.auth.displayName, !name.isEmpty else { return account.email }
+        guard let name = account.senderName, !name.isEmpty else { return account.email }
         return "\(name) – \(account.email)"
     }
 

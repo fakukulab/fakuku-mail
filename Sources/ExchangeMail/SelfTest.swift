@@ -1982,6 +1982,31 @@ enum SelfTest {
                 check("M24 IMAP 목록 응답을 메일로 바꾼다 (제목, 보낸 사람, 읽음)", false, "parse")
             }
 
+            // 공유 사서함 동기화: 같은 로그인으로 다른 사서함을 계정처럼 더하고 뺀다 (데모: 서버 연결 없이)
+            if let owner = model.accounts.sharedOwners.first {
+                let before = model.accounts.accounts.count
+                try? await model.addSharedMailbox(address: " Team@Demo.Example ", ownerID: owner.id)
+                let shared = model.accounts.accounts.first { $0.shared != nil }
+                check("공유 사서함: 더하면 계정 목록에 그 주소로 들어간다",
+                      model.accounts.accounts.count == before + 1 && shared?.email == "team@demo.example", shared?.email ?? "nil")
+                check("공유 사서함: 주인 계정의 로그인을 같이 쓰고, 보낸 사람 이름은 주인 이름이 아니다",
+                      shared?.auth === owner.auth && shared?.senderName == nil)
+                check("공유 사서함: 폴더를 불러와 사이드바 구역이 생긴다",
+                      shared.map { !(model.accountFolders[$0.id] ?? []).isEmpty } == true)
+                check("공유 사서함: 규칙·차단·자동 응답 계정에는 들어가지 않는다",
+                      !model.exchangeAccounts.contains { $0.shared != nil })
+                var duplicate = false
+                do { try await model.addSharedMailbox(address: "team@demo.example", ownerID: owner.id) } catch { duplicate = true }
+                check("공유 사서함: 같은 주소는 두 번 더하지 않는다", duplicate && model.accounts.accounts.count == before + 1)
+                var invalid = false
+                do { try await model.addSharedMailbox(address: "주소 아님", ownerID: owner.id) } catch { invalid = true }  // l10n: data
+                check("공유 사서함: 잘못된 주소는 오류", invalid)
+                if let shared { model.signOut(accountID: shared.id) }
+                check("공유 사서함: 빼도 주인 계정은 로그인된 채로 남는다",
+                      model.accounts.accounts.count == before && owner.auth.isSignedIn
+                      && model.accounts.accounts.contains { $0.id == owner.id })
+            }
+
             print(failures == 0 ? "SELFTEST PASS \(count) checks" : "SELFTEST FAIL \(failures) of \(count) checks")
             finish(code: failures == 0 ? 0 : 1)
         }

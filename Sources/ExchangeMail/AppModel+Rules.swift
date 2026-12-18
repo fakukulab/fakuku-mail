@@ -101,7 +101,7 @@ extension AppModel {
         let unsupported = RuleMatcher.unsupported(rule)
         guard unsupported.isEmpty else { throw RuleRunError.unsupported(unsupported) }
         let service = account.service
-        let me = [account.auth.email].compactMap { $0 }
+        let me = [account.email].filter { !$0.isEmpty }
         let detail = RuleMatcher.needsDetail(rule)
         var report = RuleRunReport()
         var hits: [MailMessage] = []

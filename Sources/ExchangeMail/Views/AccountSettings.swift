@@ -10,6 +10,8 @@ struct AccountSettings: View {
     @State private var page = Page.info
     /// iCloud·Gmail 추가 시트 (M24)
     @State private var addingIMAP: IMAPAccountConfig.Provider?
+    /// 공유 사서함 추가 시트
+    @State private var addingShared = false
 
     enum Page: String, CaseIterable, Identifiable {
         case info, mailboxes, server
@@ -55,6 +57,9 @@ struct AccountSettings: View {
         }
         .sheet(item: $addingIMAP) { provider in
             IMAPAccountSheet(provider: provider) { selection = $0 }
+        }
+        .sheet(isPresented: $addingShared) {
+            SharedMailboxSheet { selection = $0 }
         }
     }
 
@@ -111,6 +116,10 @@ struct AccountSettings: View {
                         .disabled(model.isDemo)
                     Button(L("Gmail…")) { addingIMAP = .gmail }
                         .disabled(model.isDemo)
+                    Divider()
+                    // 공유 사서함: Exchange 계정의 로그인으로 권한을 받은 다른 사서함(info@ 같은)을 함께 동기화한다
+                    Button(L("공유 사서함…")) { addingShared = true }
+                        .disabled(model.accounts.sharedOwners.isEmpty)
                 } label: {
                     Image(systemName: "plus")
                 }
@@ -123,7 +132,7 @@ struct AccountSettings: View {
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
                     .help(L("고른 계정에서 로그아웃하고 목록에서 뺍니다"))
-                    .disabled(model.isDemo || selected == nil)
+                    .disabled(selected == nil || (model.isDemo && selected?.shared == nil))
                 if model.accounts.pending.isSigningIn {
                     ProgressView().controlSize(.small)
                 }
@@ -135,6 +144,15 @@ struct AccountSettings: View {
 
     private func removeSelected() {
         guard let account = selected else { return }
+        if account.shared != nil {
+            if TextPrompt.confirm(L("\(account.email) 공유 사서함을 목록에서 뺄까요?"),
+                                  message: L("이 Mac에 저장한 그 사서함의 메일을 지우고 동기화를 멈춥니다. 서버의 메일과 계정 로그인은 그대로입니다."),
+                                  action: L("빼기")) {
+                model.signOut(accountID: account.id)
+                selection = model.accounts.accounts.first?.id
+            }
+            return
+        }
         if TextPrompt.confirm(L("\(account.email) 계정에서 로그아웃할까요?"),
                               message: L("이 Mac에 저장한 그 계정의 메일을 지웁니다. 서버의 메일은 그대로입니다."),
                               action: L("로그아웃")) {
@@ -213,7 +231,7 @@ private struct AccountInfoPage: View {
                 .labelsHidden()
         }
         LabeledContent(L("이메일 주소:")) {
-            Text(account.auth.displayName.map { "\($0) <\(account.email)>" } ?? account.email)
+            Text(account.senderName.map { "\($0) <\(account.email)>" } ?? account.email)
                 .textSelection(.enabled)
         }
         if model.isDemo {

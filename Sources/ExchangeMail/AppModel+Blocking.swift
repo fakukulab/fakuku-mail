@@ -51,8 +51,8 @@ extension AppModel {
     var blockMode: BlockedSenders.Mode { blockList.mode }
     var blockEnabled: Bool { blockList.enabled }
 
-    /// 서버 규칙을 함께 두는 계정 (Microsoft Exchange)
-    var exchangeAccounts: [MailAccount] { accounts.accounts.filter { $0.imap == nil } }
+    /// 규칙·차단·자동 응답을 둘 수 있는 계정 (공유 사서함은 위임 권한으로 설정을 바꿀 수 없어 뺀다)
+    var exchangeAccounts: [MailAccount] { accounts.accounts.filter { $0.imap == nil && $0.shared == nil } }
     /// 첫 Exchange 계정의 차단 규칙 (셀프 테스트와 안내 글)
     var blockedRule: MessageRule? { exchangeAccounts.first.flatMap { blockedRules[$0.id] } }
 

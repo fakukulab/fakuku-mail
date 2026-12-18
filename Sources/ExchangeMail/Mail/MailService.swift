@@ -197,8 +197,15 @@ final class GraphMailService: MailService {
     /// 잘 알려진 폴더 id → 이름 (inbox 등). 언어와 상관없이 폴더를 알아보려고 한 번만 묻는다.
     private var wellKnownIDs: [String: String]?
 
-    init(auth: GraphAuth) {
+    /// 공유 사서함 주소. nil이면 로그인한 사람의 사서함.
+    let sharedAddress: String?
+    /// 모든 사서함 요청의 앞부분: `/me` 또는 `/users/{공유 사서함}`
+    private let root: String
+
+    init(auth: GraphAuth, sharedAddress: String? = nil) {
         self.auth = auth
+        self.sharedAddress = sharedAddress
+        root = GraphPath.mailboxRoot(sharedAddress)
     }
 
     /// 사서함 하나에 동시에 4개 요청까지 (Exchange 한도). 모든 Graph 요청이 이 관문을 지난다.
@@ -273,7 +280,7 @@ final class GraphMailService: MailService {
     func folderSizes(_ folderIDs: [String]) async throws -> [String: Int64] {
         var out: [String: Int64] = [:]
         for id in folderIDs {
-            let data = try await request("GET", "/me/mailFolders/\(GraphPath.segment(id))",
+            let data = try await request("GET", "\(root)/mailFolders/\(GraphPath.segment(id))",
                                          query: ["$select": "id",
                                                  "$expand": "singleValueExtendedProperties($filter=id eq 'Long 0x0E08')"])  // l10n: data
             guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -286,14 +293,14 @@ final class GraphMailService: MailService {
 
     func folders() async throws -> [MailFolder] {
         let ids = await loadWellKnownIDs()
-        let data = try await request("GET", "/me/mailFolders",
+        let data = try await request("GET", "\(root)/mailFolders",
                                      query: ["$top": "100", "$select": GraphQuery.folderSelect])
         var all = try decoder.decode(GraphList<MailFolder>.self, from: data).value
         // 하위 폴더 (S-031): childFolderCount가 있는 폴더만, 4단계까지 내려간다.
         var queue = all.filter { ($0.childFolderCount ?? 0) > 0 }.map { ($0.id, 1) }
         while !queue.isEmpty {
             let (parentID, level) = queue.removeFirst()
-            let childData = try await request("GET", "/me/mailFolders/\(GraphPath.segment(parentID))/childFolders",
+            let childData = try await request("GET", "\(root)/mailFolders/\(GraphPath.segment(parentID))/childFolders",
                                               query: ["$top": "100", "$select": GraphQuery.folderSelect])
             let children = try decoder.decode(GraphList<MailFolder>.self, from: childData).value
             all += children
@@ -312,7 +319,7 @@ final class GraphMailService: MailService {
         var map: [String: String] = [:]
         for name in FolderOrder.wellKnown {
             // 보관 폴더가 없는 사서함도 있다. 실패한 이름은 건너뛴다.
-            if let data = try? await request("GET", "/me/mailFolders/\(GraphPath.segment(name))", query: ["$select": "id"]),
+            if let data = try? await request("GET", "\(root)/mailFolders/\(GraphPath.segment(name))", query: ["$select": "id"]),
                let f = try? decoder.decode(IDOnly.self, from: data) {
                 map[f.id] = name
             }
@@ -324,13 +331,13 @@ final class GraphMailService: MailService {
     func messages(folderID: String, search: String?, filter: MailFilter?, oldestFirst: Bool) async throws -> MessagePage {
         let searching = !(search ?? "").trimmingCharacters(in: .whitespaces).isEmpty
         let r = GraphQuery.messageList(search: search, filter: filter?.graphFilter(), oldestFirst: oldestFirst)
-        let data = try await request("GET", "/me/mailFolders/\(GraphPath.segment(folderID))/messages", query: r.query, headers: r.headers)
+        let data = try await request("GET", "\(root)/mailFolders/\(GraphPath.segment(folderID))/messages", query: r.query, headers: r.headers)
         let list = try await decodedOffMain(GraphList<MailMessage>.self, from: data)
         return MessagePage(messages: list.value, nextLink: list.nextLink, serverFiltered: !searching)
     }
 
     func categories() async throws -> [String] {
-        let data = try await request("GET", "/me/outlook/masterCategories")
+        let data = try await request("GET", "\(root)/outlook/masterCategories")
         return try decoder.decode(GraphList<OutlookCategory>.self, from: data).value.map { $0.displayName }
     }
 
@@ -342,12 +349,12 @@ final class GraphMailService: MailService {
     }
 
     func message(id: String) async throws -> MailMessage {
-        let data = try await request("GET", "/me/messages/\(GraphPath.segment(id))", query: ["$select": GraphQuery.detailSelect],
+        let data = try await request("GET", "\(root)/messages/\(GraphPath.segment(id))", query: ["$select": GraphQuery.detailSelect],
                                      headers: ["Prefer": "outlook.body-content-type=\"html\""])
         var m = try await decodedOffMain(MailMessage.self, from: data)
         // 회의 초대면 일정도 가져온다 (S-038). 보통 메일에는 이 확장을 쓰지 않는다.
         if m.isMeetingRequest {
-            let eventData = try? await request("GET", "/me/messages/\(GraphPath.segment(id))", query: [
+            let eventData = try? await request("GET", "\(root)/messages/\(GraphPath.segment(id))", query: [
                 "$select": "id",
                 "$expand": "microsoft.graph.eventMessage/event($select=id,subject,start,end,location,isAllDay,responseStatus)",
             ])
@@ -359,7 +366,7 @@ final class GraphMailService: MailService {
     /// 첨부 내용 요청을 미리 만든다 (토큰이 남아 있을 때만). 메인 스레드 밖에서 그대로 보낼 수 있다 (첨부 끌기).
     func attachmentRequest(messageID: String, attachmentID: String) -> URLRequest? {
         guard let token = auth.cachedAccessToken,
-              let url = URL(string: base + "/me/messages/\(GraphPath.segment(messageID))/attachments/\(GraphPath.segment(attachmentID))/$value")
+              let url = URL(string: base + "\(root)/messages/\(GraphPath.segment(messageID))/attachments/\(GraphPath.segment(attachmentID))/$value")
         else { return nil }
         var req = URLRequest(url: url)
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -367,13 +374,13 @@ final class GraphMailService: MailService {
     }
 
     func attachmentContent(messageID: String, attachmentID: String) async throws -> Data {
-        try await request("GET", "/me/messages/\(GraphPath.segment(messageID))/attachments/\(GraphPath.segment(attachmentID))/$value")
+        try await request("GET", "\(root)/messages/\(GraphPath.segment(messageID))/attachments/\(GraphPath.segment(attachmentID))/$value")
     }
 
     /// 첨부 목록. 내용(contentBytes)은 받지 않는다: 큰 파일까지 다 받으면 메일 하나 여는 데 수 MB가 오간다.
     /// 본문에 들어가는 인라인 그림만 내용을 함께(병렬로) 받는다. 파일은 열거나 저장할 때 받는다 (loadedAttachment).
     func attachments(messageID: String) async throws -> [FileAttachment] {
-        let data = try await request("GET", "/me/messages/\(GraphPath.segment(messageID))/attachments",
+        let data = try await request("GET", "\(root)/messages/\(GraphPath.segment(messageID))/attachments",
                                      query: ["$select": "id,name,contentType,size,isInline"])
         var list = try await decodedOffMain(GraphList<FileAttachment>.self, from: data).value
         let inline = list.indices.filter { i in
@@ -385,7 +392,7 @@ final class GraphMailService: MailService {
         // 요청을 한꺼번에 띄우고(네트워크는 동시에 진행), 받은 순서대로 해석한다.
         let downloads = inline.map { i in
             let id = list[i].id
-            return (i, Task { try? await self.request("GET", "/me/messages/\(GraphPath.segment(messageID))/attachments/\(GraphPath.segment(id))") })
+            return (i, Task { try? await self.request("GET", "\(root)/messages/\(GraphPath.segment(messageID))/attachments/\(GraphPath.segment(id))") })
         }
         for (i, task) in downloads {
             if let data = await task.value, let full = try? await decodedOffMain(FileAttachment.self, from: data) {
@@ -398,7 +405,7 @@ final class GraphMailService: MailService {
     // MARK: 바꾸기
 
     func setRead(id: String, read: Bool) async throws {
-        _ = try await request("PATCH", "/me/messages/\(GraphPath.segment(id))", body: try json(["isRead": read]))
+        _ = try await request("PATCH", "\(root)/messages/\(GraphPath.segment(id))", body: try json(["isRead": read]))
     }
 
     /// 여러 통은 JSON 묶음 요청(`$batch`, 한 번에 20개까지)으로 보낸다 (1.0.2).
@@ -418,7 +425,7 @@ final class GraphMailService: MailService {
             while !pending.isEmpty {
                 let data: Data
                 do {
-                    let body = try JSONSerialization.data(withJSONObject: GraphBatch.readRequests(pending, read: read))
+                    let body = try JSONSerialization.data(withJSONObject: GraphBatch.readRequests(pending, read: read, root: root))
                     data = try await request("POST", "/$batch", body: body)
                 } catch {
                     lastError = error
@@ -447,27 +454,27 @@ final class GraphMailService: MailService {
 
     func move(id: String, to destination: String) async throws -> String {
         struct IDOnly: Decodable { let id: String }
-        let data = try await request("POST", "/me/messages/\(GraphPath.segment(id))/move", body: try json(["destinationId": destination]))
+        let data = try await request("POST", "\(root)/messages/\(GraphPath.segment(id))/move", body: try json(["destinationId": destination]))
         return (try? decoder.decode(IDOnly.self, from: data).id) ?? id
     }
 
     /// Graph는 `Content-Type: text/plain` + base64 MIME 본문을 받는다. 파일명 인코딩이 그대로 보존된다.
     func sendMIME(_ mime: Data) async throws {
-        _ = try await request("POST", "/me/sendMail", body: mime.base64EncodedData(), contentType: "text/plain")
+        _ = try await request("POST", "\(root)/sendMail", body: mime.base64EncodedData(), contentType: "text/plain")
     }
 
     /// `POST /me/messages`에 MIME을 보내면 임시 보관함에 초안이 생긴다. 고치기(PATCH)는 MIME을 받지 않으므로
     /// 새로 만들고 예전 초안을 지운다.
     func saveDraft(_ mime: Data, preview: DraftPreview, replacing oldID: String?) async throws -> String {
         struct IDOnly: Decodable { let id: String }
-        let data = try await request("POST", "/me/messages", body: mime.base64EncodedData(), contentType: "text/plain")
+        let data = try await request("POST", "\(root)/messages", body: mime.base64EncodedData(), contentType: "text/plain")
         let newID = try decoder.decode(IDOnly.self, from: data).id
         if let oldID, oldID != newID { try? await deleteMessage(id: oldID) }
         return newID
     }
 
     func deleteMessage(id: String) async throws {
-        _ = try await request("DELETE", "/me/messages/\(GraphPath.segment(id))")
+        _ = try await request("DELETE", "\(root)/messages/\(GraphPath.segment(id))")
     }
 
     /// 업로드 세션: 세션을 만들고, 받은 uploadUrl에 조각을 PUT한다. uploadUrl은 미리 인증된 주소라
@@ -484,7 +491,7 @@ final class GraphMailService: MailService {
             "isInline": attachment.contentID != nil,
         ]
         if let cid = attachment.contentID { item["contentId"] = cid }
-        let data = try await request("POST", "/me/messages/\(GraphPath.segment(id))/attachments/createUploadSession",
+        let data = try await request("POST", "\(root)/messages/\(GraphPath.segment(id))/attachments/createUploadSession",
                                      body: try json(["AttachmentItem": item]))
         let session = try decoder.decode(Session.self, from: data)
         guard let url = URL(string: session.uploadUrl) else { throw URLError(.badURL) }
@@ -521,21 +528,21 @@ final class GraphMailService: MailService {
 
     func conversation(id: String) async throws -> [MailMessage] {
         let r = GraphQuery.conversation(id: id)
-        let data = try await request("GET", "/me/messages", query: r.query, headers: r.headers)
+        let data = try await request("GET", "\(root)/messages", query: r.query, headers: r.headers)
         return try await decodedOffMain(GraphList<MailMessage>.self, from: data).value
     }
 
     func setFlag(id: String, flagged: Bool) async throws {
         let body = try JSONEncoder().encode(["flag": flagged ? FollowupFlag.flagged : FollowupFlag.notFlagged])
-        _ = try await request("PATCH", "/me/messages/\(GraphPath.segment(id))", body: body)
+        _ = try await request("PATCH", "\(root)/messages/\(GraphPath.segment(id))", body: body)
     }
 
     func copy(id: String, to destination: String) async throws {
-        _ = try await request("POST", "/me/messages/\(GraphPath.segment(id))/copy", body: try json(["destinationId": destination]))
+        _ = try await request("POST", "\(root)/messages/\(GraphPath.segment(id))/copy", body: try json(["destinationId": destination]))
     }
 
     func setImportance(id: String, importance: String) async throws {
-        _ = try await request("PATCH", "/me/messages/\(GraphPath.segment(id))", body: try json(["importance": importance]))
+        _ = try await request("PATCH", "\(root)/messages/\(GraphPath.segment(id))", body: try json(["importance": importance]))
     }
 
     func markReplyState(id: String, state: ReplyState) async throws {
@@ -545,17 +552,17 @@ final class GraphMailService: MailService {
             ["id": "SystemTime 0x1082", "value": now],  // l10n: data  PidTagLastVerbExecutionTime
             ["id": "Integer 0x1080", "value": "\(state.iconIndex)"],  // l10n: data  PidTagIconIndex (Outlook 아이콘)
         ]
-        _ = try await request("PATCH", "/me/messages/\(GraphPath.segment(id))",
+        _ = try await request("PATCH", "\(root)/messages/\(GraphPath.segment(id))",
                               body: try json(["singleValueExtendedProperties": props]))
     }
 
     func mimeContent(id: String) async throws -> Data {
-        try await request("GET", "/me/messages/\(GraphPath.segment(id))/$value")
+        try await request("GET", "\(root)/messages/\(GraphPath.segment(id))/$value")
     }
 
     func searchAll(_ text: String) async throws -> MessagePage {
         let r = GraphQuery.searchAll(text)
-        let data = try await request("GET", "/me/messages", query: r.query, headers: r.headers)
+        let data = try await request("GET", "\(root)/messages", query: r.query, headers: r.headers)
         let list = try await decodedOffMain(GraphList<MailMessage>.self, from: data)
         return MessagePage(messages: list.value, nextLink: list.nextLink)
     }
@@ -567,7 +574,7 @@ final class GraphMailService: MailService {
         let r = folderID == nil
             ? GraphQuery.collect(filter: query.graphFilter, top: top)
             : GraphQuery.messageList(search: nil, filter: query.graphFilter, oldestFirst: false, top: top)
-        let path = folderID.map { "/me/mailFolders/\(GraphPath.segment($0))/messages" } ?? "/me/messages"
+        let path = folderID.map { "\(root)/mailFolders/\(GraphPath.segment($0))/messages" } ?? "\(root)/messages"
         var list = try await decodedOffMain(GraphList<MailMessage>.self,
                                             from: try await request("GET", path, query: r.query, headers: r.headers))
         var all = list.value
@@ -591,17 +598,17 @@ final class GraphMailService: MailService {
 
     func flaggedMessages() async throws -> MessagePage {
         let r = GraphQuery.flagged()
-        let data = try await request("GET", "/me/messages", query: r.query, headers: r.headers)
+        let data = try await request("GET", "\(root)/messages", query: r.query, headers: r.headers)
         let list = try await decodedOffMain(GraphList<MailMessage>.self, from: data)
         let sorted = list.value.sorted { ($0.receivedDateTime ?? .distantPast) > ($1.receivedDateTime ?? .distantPast) }
         return MessagePage(messages: sorted, nextLink: nil)
     }
 
     func scheduleDraft(id: String, at date: Date) async throws {
-        _ = try await request("PATCH", "/me/messages/\(GraphPath.segment(id))", body: try json(ScheduledSend.patchBody(sendAt: date)))
+        _ = try await request("PATCH", "\(root)/messages/\(GraphPath.segment(id))", body: try json(ScheduledSend.patchBody(sendAt: date)))
     }
 
-    private let rulesPath = "/me/mailFolders/inbox/messageRules"
+    private var rulesPath: String { "\(root)/mailFolders/inbox/messageRules" }
 
     func rules() async throws -> [MessageRule] {
         let data = try await request("GET", rulesPath)
@@ -631,27 +638,27 @@ final class GraphMailService: MailService {
     }
 
     func setCategories(id: String, categories: [String]) async throws {
-        _ = try await request("PATCH", "/me/messages/\(GraphPath.segment(id))", body: try json(["categories": categories]))
+        _ = try await request("PATCH", "\(root)/messages/\(GraphPath.segment(id))", body: try json(["categories": categories]))
     }
 
     func automaticReplies() async throws -> AutomaticReplies {
-        let data = try await request("GET", "/me/mailboxSettings/automaticRepliesSetting")
+        let data = try await request("GET", "\(root)/mailboxSettings/automaticRepliesSetting")
         return try decoder.decode(AutomaticReplies.self, from: data)
     }
 
     func setAutomaticReplies(_ settings: AutomaticReplies) async throws {
         struct Body: Encodable { let automaticRepliesSetting: AutomaticReplies }
-        _ = try await request("PATCH", "/me/mailboxSettings", body: try JSONEncoder().encode(Body(automaticRepliesSetting: settings)))
+        _ = try await request("PATCH", "\(root)/mailboxSettings", body: try JSONEncoder().encode(Body(automaticRepliesSetting: settings)))
     }
 
     func event(id: String) async throws -> MailEvent {
-        let data = try await request("GET", "/me/events/\(GraphPath.segment(id))",
+        let data = try await request("GET", "\(root)/events/\(GraphPath.segment(id))",
                                      query: ["$select": "id,subject,start,end,location,isAllDay,responseStatus"])
         return try decoder.decode(MailEvent.self, from: data)
     }
 
     func meetingCheck(eventID: String) async throws -> MeetingCheck {
-        let data = try await request("GET", "/me/events/\(GraphPath.segment(eventID))", query: [
+        let data = try await request("GET", "\(root)/events/\(GraphPath.segment(eventID))", query: [
             "$select": "id,iCalUId,isCancelled,webLink,start,end,responseStatus",
             "$expand": "calendar($select=name)",
         ])
@@ -662,7 +669,7 @@ final class GraphMailService: MailService {
         if let uid = d.iCalUId, let start = d.start?.date, let end = d.end?.date {
             // 회의 앞뒤 하루를 넉넉히 본다 (시간대 차이).
             let f = ISO8601DateFormatter()
-            let view = try await request("GET", "/me/calendarView", query: [
+            let view = try await request("GET", "\(root)/calendarView", query: [
                 "startDateTime": f.string(from: start.addingTimeInterval(-86_400)),
                 "endDateTime": f.string(from: end.addingTimeInterval(86_400)),
                 "$select": "id,iCalUId,responseStatus", "$top": "100",
@@ -674,7 +681,7 @@ final class GraphMailService: MailService {
                 if match.id != eventID { others.append(match.id) }
             }
             // 다른 캘린더에 같은 회의가 따로 있는지
-            let same = try? await request("GET", "/me/events", query: [
+            let same = try? await request("GET", "\(root)/events", query: [
                 "$filter": "iCalUId eq '\(uid.replacingOccurrences(of: "'", with: "''"))'", "$select": "id,iCalUId,responseStatus",
             ])
             if let same, let list = try? decoder.decode(GraphList<EventRef>.self, from: same).value {
@@ -688,27 +695,27 @@ final class GraphMailService: MailService {
     }
 
     func respond(toEvent eventID: String, with response: MeetingResponse) async throws {
-        _ = try await request("POST", "/me/events/\(GraphPath.segment(eventID))/\(response.path)",
+        _ = try await request("POST", "\(root)/events/\(GraphPath.segment(eventID))/\(response.path)",
                               body: try json(["comment": "", "sendResponse": true]))
     }
 
     func createFolder(name: String, parentID: String?) async throws -> MailFolder {
-        let path = parentID.map { "/me/mailFolders/\(GraphPath.segment($0))/childFolders" } ?? "/me/mailFolders"
+        let path = parentID.map { "\(root)/mailFolders/\(GraphPath.segment($0))/childFolders" } ?? "\(root)/mailFolders"
         let data = try await request("POST", path, body: try json(["displayName": name]))
         return try decoder.decode(MailFolder.self, from: data)
     }
 
     func renameFolder(id: String, name: String) async throws {
-        _ = try await request("PATCH", "/me/mailFolders/\(GraphPath.segment(id))", body: try json(["displayName": name]))
+        _ = try await request("PATCH", "\(root)/mailFolders/\(GraphPath.segment(id))", body: try json(["displayName": name]))
     }
 
     /// 폴더를 지우면 Exchange가 지운 편지함으로 옮긴다.
     func deleteFolder(id: String) async throws {
-        _ = try await request("DELETE", "/me/mailFolders/\(GraphPath.segment(id))")
+        _ = try await request("DELETE", "\(root)/mailFolders/\(GraphPath.segment(id))")
     }
 
     func sendDraft(id: String) async throws {
         // 본문이 없는 POST도 Content-Length: 0이 있어야 한다.
-        _ = try await request("POST", "/me/messages/\(GraphPath.segment(id))/send", body: Data())
+        _ = try await request("POST", "\(root)/messages/\(GraphPath.segment(id))/send", body: Data())
     }
 }

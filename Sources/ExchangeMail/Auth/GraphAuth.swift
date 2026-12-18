@@ -18,6 +18,8 @@ final class GraphAuth: NSObject {
         /// 로그인할 때 쓴 앱 등록 번호와 테넌트. 토큰을 갱신할 때 같은 값을 쓴다 (예전 토큰에는 없다).
         var clientID: String? = nil
         var tenant: String? = nil
+        /// 로그인할 때 받은 권한 목록. 갱신할 때 같은 목록을 쓴다 (예전 토큰에는 없다 = 기본 권한).
+        var scopes: String? = nil
     }
 
     private(set) var email: String?
@@ -66,6 +68,9 @@ final class GraphAuth: NSObject {
 
     var isSignedIn: Bool { isDemo || email != nil }
 
+    /// 공유 사서함 권한(Mail.ReadWrite.Shared)을 받은 로그인인가. 데모는 늘 받은 것으로 본다.
+    var hasSharedAccess: Bool { isDemo || OAuth.hasSharedAccess(tokens?.scopes) }
+
     /// 앱에 들어 있는 Azure 앱 등록 번호 (멀티 테넌트, build.sh가 Config/azure-client-id.txt에서 넣는다).
     /// 사용자는 이 번호를 몰라도 된다. 설정 > 계정 > 고급에 다른 번호를 넣으면 그것을 쓴다.
     static var bundledClientID: String {
@@ -89,7 +94,9 @@ final class GraphAuth: NSObject {
     // MARK: 로그인
 
     /// `email`을 주면 Microsoft 로그인 창에 그 주소를 채운다 (비밀번호와 다중 인증은 그 창에서).
-    func signIn(email: String? = nil) async {
+    /// `scopes`: 공유 사서함을 더할 때는 `OAuth.sharedScopes`로 권한을 한 번 더 묻는다.
+    /// `sameAccount`: 이미 로그인한 계정에 권한만 더할 때. 다른 계정으로 로그인하면 지금 로그인을 덮지 않고 오류로 끝낸다.
+    func signIn(email: String? = nil, scopes: String = OAuth.scopes, sameAccount: Bool = false) async {
         guard !isDemo, !isSigningIn else { return }
         lastError = nil
         needsAdminConsent = false
@@ -103,7 +110,8 @@ final class GraphAuth: NSObject {
         let verifier = OAuth.randomVerifier()
         let state = OAuth.randomState()
         guard let url = OAuth.authorizeURL(tenant: tenant, clientID: clientID, redirectURI: redirectURI,
-                                           challenge: OAuth.challenge(for: verifier), state: state, loginHint: email) else {
+                                           challenge: OAuth.challenge(for: verifier), state: state, loginHint: email,
+                                           scopes: scopes) else {
             lastError = L("로그인 주소를 만들 수 없습니다. 테넌트 값을 확인하세요.")
             return
         }
@@ -111,7 +119,8 @@ final class GraphAuth: NSObject {
             let callback = try await webAuthenticate(url: url)
             switch OAuth.code(from: callback, expectedState: state) {
             case .failure(let error): throw error
-            case .success(let code): try await exchange(code: code, verifier: verifier)
+            case .success(let code):
+                try await exchange(code: code, verifier: verifier, scopes: scopes, expected: sameAccount ? self.email : nil)
             }
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             // 사용자가 창을 닫음
@@ -181,7 +190,7 @@ final class GraphAuth: NSObject {
         // 로그인할 때의 번호·테넌트로 갱신한다 (그 뒤에 설정을 바꿔도 로그인이 풀리지 않게).
         let r = try await tokenRequest([
             "grant_type": "refresh_token", "refresh_token": current.refreshToken,
-            "client_id": current.clientID ?? clientID, "scope": OAuth.scopes,
+            "client_id": current.clientID ?? clientID, "scope": current.scopes ?? OAuth.scopes,
         ], tenant: current.tenant ?? tenant)
         var t = current
         t.accessToken = r.access_token
@@ -191,10 +200,10 @@ final class GraphAuth: NSObject {
         return t
     }
 
-    private func exchange(code: String, verifier: String) async throws {
+    private func exchange(code: String, verifier: String, scopes: String, expected: String? = nil) async throws {
         let r = try await tokenRequest([
             "grant_type": "authorization_code", "code": code, "client_id": clientID,
-            "redirect_uri": redirectURI, "code_verifier": verifier, "scope": OAuth.scopes,
+            "redirect_uri": redirectURI, "code_verifier": verifier, "scope": scopes,
         ], tenant: tenant)
         // 이메일은 /me로 확인한다.
         guard let meURL = URL(string: "https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName,displayName") else { return }
@@ -202,10 +211,14 @@ final class GraphAuth: NSObject {
         req.setValue("Bearer \(r.access_token)", forHTTPHeaderField: "Authorization")
         let (data, _) = try await URLSession.shared.data(for: req)
         let me = try JSONDecoder().decode(GraphMe.self, from: data)
+        let signedInAs = me.mail ?? me.userPrincipalName ?? ""
+        if let expected, signedInAs.lowercased() != expected.lowercased() {
+            throw AuthError.server(L("\(expected) 계정으로 로그인해야 합니다. 다른 계정(\(signedInAs))으로 로그인했습니다."))
+        }
         store(TokenSet(accessToken: r.access_token, refreshToken: r.refresh_token ?? "",
                        expiresAt: Date().addingTimeInterval(TimeInterval(r.expires_in)),
-                       email: me.mail ?? me.userPrincipalName ?? "", name: me.displayName,
-                       clientID: clientID, tenant: tenant))
+                       email: signedInAs, name: me.displayName,
+                       clientID: clientID, tenant: tenant, scopes: scopes))
     }
 
     private func store(_ t: TokenSet) {

@@ -6,6 +6,15 @@ import Security
 public enum OAuth {
     /// Calendars.ReadWrite: 회의 초대 답하기 (S-038). MailboxSettings.ReadWrite: 규칙, 자동 응답 (S-039, S-040).
     public static let scopes = "offline_access User.Read Mail.ReadWrite Mail.Send Calendars.ReadWrite MailboxSettings.ReadWrite"
+    /// 공유 사서함 동기화: 권한을 받은 다른 사서함의 메일 읽기·옮기기와 그 주소로 보내기.
+    /// 기본 권한에 넣지 않는다: 공유 사서함을 더하는 사람에게만 한 번 더 묻는다 (다른 사람의 로그인·갱신은 그대로).
+    public static let sharedScopes = scopes + " Mail.ReadWrite.Shared Mail.Send.Shared"
+
+    /// 이 권한 목록으로 받은 토큰이 공유 사서함을 열 수 있는가
+    public static func hasSharedAccess(_ granted: String?) -> Bool {
+        let set = Set((granted ?? "").split(separator: " ").map(String.init))
+        return set.contains("Mail.ReadWrite.Shared")
+    }
 
     /// Azure 앱 등록의 "모바일 및 데스크톱 애플리케이션" 리디렉션 URI 스킴.
     public static func redirectScheme(bundleID: String) -> String { "msauth.\(bundleID)" }
@@ -39,7 +48,8 @@ public enum OAuth {
 
     /// `loginHint`(이메일)를 주면 Microsoft 로그인 창에 그 주소가 채워져 비밀번호부터 묻는다.
     public static func authorizeURL(tenant: String, clientID: String, redirectURI: String,
-                                    challenge: String, state: String, loginHint: String? = nil) -> URL? {
+                                    challenge: String, state: String, loginHint: String? = nil,
+                                    scopes: String = scopes) -> URL? {
         var c = URLComponents(string: "\(authority(tenant: tenant))/authorize")
         let hint = loginHint?.trimmingCharacters(in: .whitespaces) ?? ""
         c?.queryItems = [
@@ -219,5 +229,22 @@ public enum GraphPath {
 
     public static func segment(_ value: String) -> String {
         value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
+    }
+
+    /// 사서함의 Graph 경로: 내 사서함은 `/me`, 공유 사서함은 `/users/{주소}`.
+    public static func mailboxRoot(_ sharedAddress: String?) -> String {
+        let address = (sharedAddress ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+        return address.isEmpty ? "/me" : "/users/\(segment(address))"
+    }
+}
+
+/// 공유 사서함 하나: 주인 계정(그 로그인으로 연다)과 사서함 주소. UserDefaults "accounts.shared"에 계정 id별로 저장한다.
+public struct SharedMailboxConfig: Codable, Equatable, Sendable {
+    public let address: String
+    public let ownerID: String
+
+    public init(address: String, ownerID: String) {
+        self.address = address.trimmingCharacters(in: .whitespaces).lowercased()
+        self.ownerID = ownerID
     }
 }

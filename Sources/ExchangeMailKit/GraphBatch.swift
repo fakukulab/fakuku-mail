@@ -15,11 +15,11 @@ public enum GraphBatch {
     }
 
     /// 묶음 본문. 요청 id는 `ids` 안의 자리(0, 1, 2…)다.
-    public static func readRequests(_ ids: [String], read: Bool) -> [String: Any] {
+    public static func readRequests(_ ids: [String], read: Bool, root: String = "/me") -> [String: Any] {
         ["requests": ids.enumerated().map { index, id -> [String: Any] in
             ["id": String(index),
              "method": "PATCH",
-             "url": "/me/messages/\(GraphPath.segment(id))",
+             "url": "\(root)/messages/\(GraphPath.segment(id))",
              "headers": ["Content-Type": "application/json"],
              "body": ["isRead": read]]
         }]
