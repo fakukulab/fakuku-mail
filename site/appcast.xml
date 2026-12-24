@@ -6,6 +6,22 @@
     <link>https://mail.fakukulab.com/appcast.xml</link>
     <language>ko</language>
     <item>
+      <title>FAKUKU Mail 1.0.19</title>
+      <pubDate>Thu, 24 Dec 2026 17:35:29 GMT</pubDate>
+      <sparkle:version>202612250234</sparkle:version>
+      <sparkle:shortVersionString>1.0.19</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <description xml:lang="ko"><![CDATA[
+<p># 1.0.19</p>
+<ul><li><b>공유 사서함 동기화</b>: 설정 &gt; 계정의 + 단추에서 &quot;공유 사서함…&quot;을 골라 회사 공유 사서함(예: info@회사.com)을 추가할 수 있습니다. 따로 로그인하지 않고 내 Exchange 계정으로 열며, 사이드바에 별도 구역으로 보이고 그 주소로 답장·보내기를 할 수 있습니다. 처음 추가할 때 Microsoft 로그인 창이 공유 사서함 권한을 한 번 묻습니다. Exchange 관리자가 그 사서함의 전체 액세스 권한(보내려면 Send As 권한도)을 줘야 합니다.</li><li><b>큰 첨부를 Finder로 끌 때 앱이 멈추던 문제 수정</b>: 아직 받지 않은 큰 첨부(10MB 넘는 파일)를 Finder로 끌어 놓으면 앱이 멈추던 문제를 고쳤습니다. 이제 끌기를 시작하면 뒤에서 받아 바로 넘깁니다.</li></ul>
+      ]]></description>
+      <description xml:lang="en"><![CDATA[
+<p># 1.0.19</p>
+<ul><li><b>Shared mailbox sync</b>: Choose &quot;Shared Mailbox…&quot; from the + button in Settings &gt; Accounts to add a shared mailbox (for example info@company.com). It opens with your Exchange account without another sign-in, appears as its own section in the sidebar, and you can reply and send from its address. The first time, the Microsoft sign-in window asks once for shared mailbox permission. Your Exchange admin must give you Full Access to the mailbox (and Send As to send from it).</li><li><b>Fixed a freeze when dragging large attachments to Finder</b>: Dragging a large attachment that had not been downloaded yet (over 10 MB) to Finder could freeze the app. It now downloads in the background as soon as you start dragging.</li></ul>
+      ]]></description>
+      <enclosure url="https://github.com/fakukulab/fakuku-mail/releases/download/v1.0.19/FAKUKU-Mail-1.0.19.dmg" type="application/octet-stream" sparkle:edSignature="ZJQMFUHAj9OiONgNKXrdKq9M143Yan4V4bbxseYjcwb0+dSoK984gPHlDkJGOFNFsGT1EgiJC02jCnbk2hDADA==" length="8020517"/>
+    </item>
+    <item>
       <title>FAKUKU Mail 1.0.18</title>
       <pubDate>Tue, 15 Dec 2026 12:00:37 GMT</pubDate>
       <sparkle:version>202612152059</sparkle:version>
@@ -148,22 +164,6 @@
 <p>Requires macOS 26 or later · [Help](<a href="https://mail.fakukulab.com/help-en.html)">https://mail.fakukulab.com/help-en.html)</a></p>
       ]]></description>
       <enclosure url="https://github.com/fakukulab/fakuku-mail/releases/download/v1.0.10/FAKUKU-Mail-1.0.10.dmg" type="application/octet-stream" sparkle:edSignature="5rtuvnC7hvfDEHfn8AtfhzZHA3kQMLGhcwMVJVP0xpwgORME0Ti5zbQXIknQQl21ubujy+WFLVdFZwo71i9pBA==" length="7762240"/>
-    </item>
-    <item>
-      <title>FAKUKU Mail 1.0.9</title>
-      <pubDate>Wed, 18 Nov 2026 05:45:46 GMT</pubDate>
-      <sparkle:version>202611181444</sparkle:version>
-      <sparkle:shortVersionString>1.0.9</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description xml:lang="ko"><![CDATA[
-<ul><li><b>답장·전달 표시</b>: 메일 목록에서 답장한 메일은 ↩, 전체 답장한 메일은 ↩↩, 전달한 메일은 ↪ 회색 화살표가 제목 줄 왼쪽에 붙습니다. Outlook이나 웹에서 한 답장도 보이고, FAKUKU Mail에서 보낸 답장은 Outlook에도 답장함으로 보입니다.</li><li><b>전체 답장 확인</b>: 받는 사람·참조·숨은 참조를 합쳐 두 명 이상일 때만 &quot;전체 답장으로 보내겠습니까?&quot;를 묻습니다. 한 명이면 바로 보냅니다.</li><li><b>업데이트</b>: 앱을 열 때 새 버전을 한 번 확인합니다. 새 버전이 있으면 창이 뜨고, &quot;업데이트 설치&quot;를 누르면 받아서 설치한 뒤 다시 켭니다. &quot;나중에&quot;를 누르면 다음에 앱을 열 때 다시 묻습니다.</li></ul>
-<p>macOS 26 이상. 사용법: <a href="https://mail.fakukulab.com/help.html">https://mail.fakukulab.com/help.html</a></p>
-      ]]></description>
-      <description xml:lang="en"><![CDATA[
-<ul><li><b>Replied and forwarded marks</b>: in the message list, a gray arrow left of the subject shows messages you replied to (↩), replied to all (↩↩), or forwarded (↪). Replies made in Outlook or on the web show too, and replies sent from FAKUKU Mail show as replied in Outlook.</li><li><b>Reply All check</b>: FAKUKU Mail asks “Send this as Reply All?” only when To, Cc, and Bcc add up to two or more people. With one person it sends right away.</li><li><b>Updates</b>: FAKUKU Mail checks for a new version once when it opens. If there is one, a window appears; click Install Update to download, install, and relaunch. Click Later and it asks again the next time you open the app.</li></ul>
-<p>Requires macOS 26 or later. Help: <a href="https://mail.fakukulab.com/help-en.html">https://mail.fakukulab.com/help-en.html</a></p>
-      ]]></description>
-      <enclosure url="https://github.com/fakukulab/fakuku-mail/releases/download/v1.0.9/FAKUKU-Mail-1.0.9.dmg" type="application/octet-stream" sparkle:edSignature="l1QBOl4BjRe+2sE6HEHLQYYVnZG4VF2YpBNLcjp5R3GVwgMVdffk+ATnqPRK29zoP7MNbjYSyBcuFcuZ9RJfDw==" length="7748031"/>
     </item>
   </channel>
 </rss>
