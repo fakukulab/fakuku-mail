@@ -57,7 +57,8 @@ extension AppModel {
     }
 
     /// 첨부 칩을 끌 때 (S-035): NFC 이름의 파일을 넘긴다. Finder에 놓으면 저장, 작성 창에 놓으면 첨부.
-    /// 내용이 없는 첨부는 드롭 대상이 파일을 요청할 때 가져온다. 드래그 시작 시 서버 응답을 기다리지 않는다.
+    /// 놓는 쪽(Finder 포함)은 파일을 받을 때까지 메인 스레드를 멈추고 기다린다. 그래서 받지 않은 첨부는
+    /// 메인 액터를 거치지 않고 Graph에서 바로 받는다 (메인 액터에서 받으면 서로 기다려 앱이 멈춘다, docs/FIXLOG.md).
     func dragProvider(for attachment: FileAttachment, messageID: String? = nil) -> NSItemProvider {
         // 카드가 가진 것보다 본문 목록에 이미 받아 둔 내용이 있으면 그것을
         let current = detailAttachments.first { $0.id == attachment.id && $0.data != nil } ?? attachment
@@ -65,18 +66,25 @@ extension AppModel {
         if current.data != nil, let url = previewFile(for: current) {
             return Self.fileDragProvider(url, name: name)
         }
-        // 아직 받지 않았다: provider가 파일을 요청할 때 앱의 메일 서비스에서 가져온다.
         let mid = messageID ?? detail?.id ?? ""
-        warmAttachment(attachment, messageID: messageID)
-        let fetch: @Sendable () async throws -> URL = { @MainActor [weak self] in
-            guard let self,
-                  let full = await self.loadedAttachment(attachment, messageID: mid, quiet: true),
-                  let file = self.previewFile(for: full) else {
-                throw URLError(.cannotLoadFromNetwork)
-            }
-            return file
+        if let request = directAttachmentRequest(messageID: mid, attachmentID: attachment.id) {
+            // 끌기를 시작할 때 받기 시작한다: 놓을 즈음엔 다 받았거나 거의 받아 기다림이 짧다
+            let download = AttachmentDrag.download(request, name: name, folder: attachment.id)
+            return AttachmentDrag.lazyProvider(download, name: name)
         }
-        return AttachmentDrag.lazyProvider(fetch: fetch, name: name)
+        // 미리 만든 요청이 없다 (IMAP 계정, 로그인 토큰이 곧 끝남): 메인 스레드에서 받아 넘기면 멈추므로 받기만 시작한다
+        NSLog("FAKUKU drag: %@ 내용 없음, 바로 받을 요청도 없음", name)  // l10n: data
+        warmAttachment(attachment, messageID: messageID)
+        noticeMessage = L("\(attachment.name)을(를) 받는 중입니다. 잠시 뒤 다시 끌어 주세요.")
+        return NSItemProvider()
+    }
+
+    /// 그 메일 계정의 Graph 첨부 요청 (Exchange·공유 사서함만, 토큰이 2분 넘게 남았을 때)
+    func directAttachmentRequest(messageID: String, attachmentID: String) -> URLRequest? {
+        guard !messageID.isEmpty,
+              let cached = router.service(forAccount: router.accountID(forMessage: messageID)) as? CachedMailService,
+              let graph = cached.remote as? GraphMailService else { return nil }
+        return graph.attachmentRequest(messageID: messageID, attachmentID: attachmentID)
     }
 
     /// 이미 있는 파일을 끌기로 넘긴다: 파일 주소(작성 창의 첨부 받기, Finder 복사)와 파일 내용(다른 앱) 둘 다.
@@ -233,13 +241,29 @@ nonisolated enum AttachmentDrag {
         return String(hash, radix: 16)
     }
 
-    /// 놓는 쪽이 파일을 요청할 때 첨부를 받아 임시 파일로 넘긴다 (파일 주소와 파일 내용 둘 다).
-    static func lazyProvider(fetch: @escaping @Sendable () async throws -> URL, name: String) -> NSItemProvider {
+    /// 첨부를 메인 스레드 밖에서 받아 임시 파일로 쓴다. 바로 시작하고, 여러 번 기다려도 한 번만 받는다.
+    static func download(_ request: URLRequest, name: String, folder: String) -> Task<URL, Error> {
+        let dir = FileManager.default.temporaryDirectory
+            .appending(path: "FAKUKUMail-preview", directoryHint: .isDirectory)
+            .appending(path: folderName(folder), directoryHint: .isDirectory)
+        let target = dir.appending(path: name)
+        return Task.detached {
+            if FileManager.default.fileExists(atPath: target.path) { return target }
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try data.write(to: target, options: .atomic)
+            return target
+        }
+    }
+
+    /// 놓는 쪽이 파일을 요청하면 받기가 끝나는 대로 넘긴다 (파일 주소와 파일 내용 둘 다). 메인 스레드를 쓰지 않는다.
+    static func lazyProvider(_ download: Task<URL, Error>, name: String) -> NSItemProvider {
         let provider = NSItemProvider()
         provider.suggestedName = name
         provider.registerObject(ofClass: NSURL.self, visibility: .all) { completion in
             Task.detached {
-                do { completion(try await fetch() as NSURL, nil) } catch {
+                do { completion(try await download.value as NSURL, nil) } catch {
                     NSLog("FAKUKU drag: 받기 실패 %@", error.localizedDescription)  // l10n: data
                     completion(nil, error)
                 }
@@ -249,7 +273,7 @@ nonisolated enum AttachmentDrag {
         let type = UTType(filenameExtension: (name as NSString).pathExtension) ?? .data
         provider.registerFileRepresentation(forTypeIdentifier: type.identifier, fileOptions: [], visibility: .all) { completion in
             Task.detached {
-                do { completion(try await fetch(), false, nil) } catch { completion(nil, false, error) }
+                do { completion(try await download.value, false, nil) } catch { completion(nil, false, error) }
             }
             return nil
         }

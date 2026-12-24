@@ -973,6 +973,17 @@ enum SelfTest {
                       && droppedURL?.lastPathComponent == "보고서.pdf",
                   "\(accepted) \(droppedURL?.path ?? "nil")")
 
+            // 받지 않은 첨부를 Graph 요청 없이(데모·IMAP) 끌면 메인 스레드에서 받아 넘기지 않는다: 놓는 쪽이 메인 스레드를
+            // 멈추고 기다려 앱이 멈췄다 (20MB 첨부를 Finder로 끌 때, 2026-12-25). 빈 끌기와 안내만 돌려준다.
+            model.noticeMessage = nil
+            let unloaded = FileAttachment(id: "drag-big", name: "큰 파일.zip", contentType: "application/zip",
+                                          size: 20 * 1024 * 1024, isInline: false, contentBytes: nil)
+            let lazy = model.dragProvider(for: unloaded, messageID: "selftest-no-message")
+            check("받지 않은 큰 첨부를 바로 받을 수 없으면 메인 스레드에서 받아 넘기지 않고 안내한다",
+                  lazy.registeredTypeIdentifiers.isEmpty && model.noticeMessage?.contains("큰 파일.zip") == true,
+                  "\(lazy.registeredTypeIdentifiers) \(model.noticeMessage ?? "nil")")
+            model.noticeMessage = nil
+
             // WebKit image drags can supply TIFF bytes without a file URL.
             if let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1, pixelsHigh: 1,
                                              bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
